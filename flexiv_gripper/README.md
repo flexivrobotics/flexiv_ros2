@@ -6,9 +6,9 @@ Action server for grippers connected to a Flexiv robot, such as Flexiv Grav (`Fl
 ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01
 ```
 
-By default the node opens a normal RDK connection, so it runs without the robot driver. When the
-driver is already connected, pass `use_lite_rdk:=true` to use a lite RDK instance instead.
-`flexiv_bringup` does this automatically with `load_gripper:=true`.
+The node runs with or without the robot driver. It clears a fault and enables the robot if needed,
+which leaves nothing to do once the driver has brought the robot up. `flexiv_bringup` starts it
+with the driver when `load_gripper:=true`.
 
 ## Interfaces
 
@@ -33,7 +33,6 @@ All names are relative to the node, `flexiv_gripper_node` by default.
 | `device_name` | required | Gripper name as listed in Flexiv Elements -> Settings -> Device |
 | `gripper_name` | `""` | Deprecated alias of `device_name`; overrides it when set |
 | `tool_name` | `device_name` | Robot tool to switch to, as listed in Flexiv Elements -> Settings -> Tool, when it is named differently from the gripper |
-| `use_lite_rdk` | `false` | Use a lite RDK instance alongside the robot driver |
 | `joint_group` | auto | Arm whose gripper to control, `ARM_1` (left) or `ARM_2` (right). Empty picks the only arm of a single-arm robot; required on a dual-arm robot, which runs one node per arm |
 | `gripper_joint_names` | `[finger_width_joint]` | Joint name published on `~/gripper_joint_states`; prefix it to match the URDF |
 | `default_velocity` | `0.1` | Finger velocity when none is given [m/s] |
@@ -62,9 +61,3 @@ stayed within `width_tolerance` for 0.5 s (longer at low velocities). Commands t
 within `action_timeout` abort. A new goal or a `~/stop` call aborts the active goal, and
 canceling a goal stops the gripper.
 
-> [!NOTE]
-> A lite RDK instance does not receive robot states, and gripper states may be affected too. Until
-> the gripper states have been seen to change with `use_lite_rdk:=true`, the node cannot tell
-> whether the gripper moved. It then waits for a full stroke at the commanded velocity plus 0.5 s,
-> reports success, and logs a warning. Once they change, the states are known to be received and
-> every action is verified.

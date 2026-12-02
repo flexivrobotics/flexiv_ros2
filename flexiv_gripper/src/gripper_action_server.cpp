@@ -79,7 +79,6 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
     this->declare_parameter("width_tolerance", kDefaultWidthTolerance);
     this->declare_parameter("action_timeout", kDefaultActionTimeout);
     this->declare_parameter("gripper_joint_names", std::vector<std::string>());
-    this->declare_parameter("use_lite_rdk", false);
     this->declare_parameter("joint_group", std::string());
 
     const std::string robot_sn = this->get_parameter("robot_sn").as_string();
@@ -127,8 +126,6 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         this->gripper_joint_names_ = {kDefaultGripperJointName};
     }
 
-    const bool use_lite_rdk = this->get_parameter("use_lite_rdk").as_bool();
-    this->use_lite_rdk_ = use_lite_rdk;
     const double kStatePublishRate
         = static_cast<double>(this->get_parameter("state_publish_rate").as_int());
     const double kFeedbackPublishRate
@@ -138,52 +135,47 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         "~/ready", rclcpp::QoS(1).reliable().transient_local());
 
     try {
-        RCLCPP_INFO(this->get_logger(), "Connecting to robot %s with a %s RDK instance ...",
-            robot_sn.c_str(), use_lite_rdk ? "lite" : "normal");
-        robot_ = std::make_unique<flexiv::rdk::Robot>(robot_sn, true, use_lite_rdk);
+        RCLCPP_INFO(this->get_logger(), "Connecting to robot %s ...", robot_sn.c_str());
+        robot_ = std::make_unique<flexiv::rdk::Robot>(robot_sn, true);
 
         RCLCPP_INFO(this->get_logger(), "Successfully connected to robot");
 
-        if (!use_lite_rdk) {
-            if (robot_->fault()) {
-                RCLCPP_WARN(
-                    this->get_logger(), "Fault occurred on robot server, trying to clear ...");
-                if (!robot_->ClearFault()) {
-                    RCLCPP_FATAL(get_logger(), "Fault cannot be cleared, exiting ...");
-                    throw std::runtime_error("Fault cannot be cleared");
-                }
-                RCLCPP_INFO(this->get_logger(), "Fault on robot server is cleared");
+        // Bring the robot up if needed. Nothing to do when the robot driver already has.
+        if (robot_->fault()) {
+            RCLCPP_WARN(this->get_logger(), "Fault occurred on robot server, trying to clear ...");
+            if (!robot_->ClearFault()) {
+                RCLCPP_FATAL(get_logger(), "Fault cannot be cleared, exiting ...");
+                throw std::runtime_error("Fault cannot be cleared");
+            }
+            RCLCPP_INFO(this->get_logger(), "Fault on robot server is cleared");
+        }
+
+        if (!robot_->operational()) {
+            // ServoOn() throws if the E-stop is not released, so report the real cause first.
+            if (!robot_->estop_released()) {
+                throw std::runtime_error(flexiv_hardware::DescribeRobotCondition(
+                    {robot_->connected(), robot_->operational_status(), false}));
             }
 
-            if (!robot_->operational()) {
-                // ServoOn() throws if the E-stop is not released, so report the real cause first.
-                if (!robot_->estop_released()) {
-                    throw std::runtime_error(flexiv_hardware::DescribeRobotCondition(
-                        {robot_->connected(), robot_->operational_status(), false}));
-                }
+            RCLCPP_INFO(this->get_logger(), "Servoing on robot ...");
+            robot_->ServoOn();
 
-                RCLCPP_INFO(this->get_logger(), "Servoing on robot ...");
-                robot_->ServoOn();
-
-                // Bounded, so that a robot that never becomes ready fails the node startup with
-                // an actionable message instead of hanging in the constructor forever.
-                const auto deadline = std::chrono::steady_clock::now() + kOperationalTimeout;
-                while (!robot_->operational()) {
-                    if (std::chrono::steady_clock::now() >= deadline) {
-                        throw std::runtime_error(
-                            "Robot did not become operational within "
-                            + std::to_string(kOperationalTimeout.count()) + " s. "
-                            + flexiv_hardware::DescribeRobotCondition(
-                                {robot_->connected(), robot_->operational_status(), false}));
-                    }
-                    RCLCPP_INFO(this->get_logger(),
-                        "Waiting for the robot to become operational: %s",
-                        flexiv_hardware::OperationalStatusName(robot_->operational_status())
-                            .c_str());
-                    std::this_thread::sleep_for(std::chrono::seconds(1));
+            // Bounded, so that a robot that never becomes ready fails the node startup with
+            // an actionable message instead of hanging in the constructor forever.
+            const auto deadline = std::chrono::steady_clock::now() + kOperationalTimeout;
+            while (!robot_->operational()) {
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    throw std::runtime_error(
+                        "Robot did not become operational within "
+                        + std::to_string(kOperationalTimeout.count()) + " s. "
+                        + flexiv_hardware::DescribeRobotCondition(
+                            {robot_->connected(), robot_->operational_status(), false}));
                 }
-                RCLCPP_INFO(this->get_logger(), "Robot is now operational");
+                RCLCPP_INFO(this->get_logger(), "Waiting for the robot to become operational: %s",
+                    flexiv_hardware::OperationalStatusName(robot_->operational_status()).c_str());
+                std::this_thread::sleep_for(std::chrono::seconds(1));
             }
+            RCLCPP_INFO(this->get_logger(), "Robot is now operational");
         }
 
         const std::string joint_group_name = this->get_parameter("joint_group").as_string();
@@ -218,15 +210,7 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         // Get the current gripper states
         this->current_gripper_states_ = gripper_->states().at(joint_group_);
     } catch (const std::exception& e) {
-        if (use_lite_rdk) {
-            RCLCPP_FATAL(this->get_logger(),
-                "Failed to start gripper with a lite RDK instance: %s. Ensure the robot driver "
-                "is already running with a normal RDK connection, or relaunch the gripper with "
-                "parameter 'use_lite_rdk:=false' for standalone operation.",
-                e.what());
-        } else {
-            RCLCPP_FATAL(this->get_logger(), "%s", e.what());
-        }
+        RCLCPP_FATAL(this->get_logger(), "%s", e.what());
         throw;
     }
 
@@ -393,7 +377,6 @@ void GripperActionServer::ExecuteCommand(
             goal_handle->canceled(result);
             return;
         case Completion::kReachedGoal:
-        case Completion::kUnverified:
             result->success = true;
             RCLCPP_INFO(this->get_logger(),
                 "Gripper %s action has been completed, width: %.4f m, force: %.2f N",
@@ -484,7 +467,6 @@ void GripperActionServer::ExecuteGripperCommand(
             goal_handle->canceled(result);
             return;
         case Completion::kReachedGoal:
-        case Completion::kUnverified:
             result->reached_goal = true;
             RCLCPP_INFO(
                 this->get_logger(), "Gripper %s action has been completed", action_name.c_str());
@@ -525,11 +507,6 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
     const auto start = Clock::now();
     const auto deadline = start + action_timeout_;
 
-    // Only used when the states never change: a full stroke at the commanded velocity
-    const double stroke_time = velocity > 0.0 ? gripper_params_.max_width / velocity : 0.0;
-    const auto unverified_after
-        = std::min(deadline, start + kSettleTime + ToNanoseconds(stroke_time));
-
     // Long enough for the fingers to cover the width tolerance even at a low velocity
     const auto steady_time = std::max<std::chrono::nanoseconds>(
         kSettleTime, ToNanoseconds(velocity > 0.0 ? 2.0 * width_tolerance_ / velocity : 0.0));
@@ -564,21 +541,6 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
         states_changed = states_changed || final_states.width != initial.width
                          || final_states.force != initial.force
                          || final_states.is_moving != initial.is_moving;
-        states_live_ = states_live_ || states_changed;
-
-        // A lite RDK instance may not receive gripper states, so unchanged states prove nothing
-        // until they have been seen to change
-        if (use_lite_rdk_ && !states_live_) {
-            if (now >= unverified_after) {
-                RCLCPP_WARN(this->get_logger(),
-                    "Gripper states have not changed since the node started, so completion cannot "
-                    "be verified (a lite RDK instance may not receive gripper states). Assuming it "
-                    "finished after %.2f s",
-                    std::chrono::duration<double>(now - start).count());
-                return Completion::kUnverified;
-            }
-            continue;
-        }
 
         if (std::abs(final_states.width - reference_width) > width_tolerance_) {
             reference_width = final_states.width;
@@ -625,13 +587,7 @@ void GripperActionServer::StopServiceCallback(const std::shared_ptr<Trigger::Res
 void GripperActionServer::PublishGripperStates()
 {
     std::lock_guard<std::mutex> lock(gripper_states_mutex_);
-    const auto previous = this->current_gripper_states_;
     this->current_gripper_states_ = gripper_->states().at(joint_group_);
-    if (current_gripper_states_.width != previous.width
-        || current_gripper_states_.force != previous.force
-        || current_gripper_states_.is_moving != previous.is_moving) {
-        states_live_ = true;
-    }
     // Modify the gripper joint states based on the mounted gripper type
     // The gripper joint states below is for the Flexiv Grav GN-01 gripper
     sensor_msgs::msg::JointState gripper_joint_states;

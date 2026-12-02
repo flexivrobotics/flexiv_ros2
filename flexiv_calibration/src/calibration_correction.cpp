@@ -192,9 +192,9 @@ int main(int argc, char** argv)
         }
 
         RCLCPP_INFO(logger, "Connecting to robot [%s]...", robot_sn.c_str());
-        // A lite instance is enough: the sync only issues one-shot blocking requests, and this
-        // tool never streams states or commands.
-        flexiv::rdk::Robot robot(robot_sn, true, true);
+        // The sync only issues one-shot blocking requests and never commands motion, so it can
+        // run alongside the robot driver.
+        flexiv::rdk::Robot robot(robot_sn, true);
         const auto info = robot.info();
         const auto product_model = ProductModelName(info.product_model);
         RCLCPP_INFO(logger, "Connected to [%s], model [%s], software [%s], license [%s]",

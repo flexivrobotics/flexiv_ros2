@@ -51,8 +51,8 @@ class RobotStatesPublisher(Node):
         self.get_logger().info(f"Publish rate: {self.publish_rate} Hz")
         self.get_logger().info(f"Publishing joint group: {self.joint_group_name}")
 
-        # Initialize RDK Robot instance. RDK v2.1's Robot constructor is
-        # Robot(robot_sn, verbose=True, lite=False) — network-interface whitelisting was removed.
+        # Initialize RDK Robot instance. RDK v2.2's Robot constructor is
+        # Robot(robot_sn, verbose=True).
         try:
             self.robot = flexivrdk.Robot(self.robot_sn)
             self.get_logger().info("Successfully connected to robot via RDK")
