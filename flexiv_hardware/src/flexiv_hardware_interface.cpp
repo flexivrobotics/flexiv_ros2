@@ -1380,6 +1380,11 @@ hardware_interface::return_type FlexivHardwareInterface::write(
     if (!robot_ || driver_status_->driver_state.load() != DriverState::READY) {
         return hardware_interface::return_type::OK;
     }
+    // The robot is still in the previous mode until SwitchMode() returns, so nothing can be
+    // streamed and the mode must not be taken for a drop out of the control mode.
+    if (mode_switch_in_progress_.load(std::memory_order_acquire)) {
+        return hardware_interface::return_type::OK;
+    }
 
     interfaces_.ReadCommands();
 
@@ -1892,6 +1897,14 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
     }
     const bool cartesian_starting = CountCartesianInterfaces(start_interfaces) != 0;
     const bool cartesian_stopping = CountCartesianInterfaces(stop_interfaces) != 0;
+
+    // Held for the whole switch, on every return path
+    mode_switch_in_progress_.store(true, std::memory_order_release);
+    struct SwitchGuard
+    {
+        std::atomic<bool>& flag;
+        ~SwitchGuard() { flag.store(false, std::memory_order_release); }
+    } switch_guard {mode_switch_in_progress_};
 
     const auto previous_mode = RequiredRdkMode();
     const bool was_cartesian = cartesian_claimed_;
