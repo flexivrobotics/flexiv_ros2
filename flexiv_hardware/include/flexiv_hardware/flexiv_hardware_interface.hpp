@@ -318,6 +318,10 @@ private:
     std::vector<double> positions_before_interruption_;
     bool was_ready_ = false;
 
+    /** Set while perform_command_mode_switch() runs, which the controller manager calls outside
+     * the control loop: the claims change and SwitchMode() blocks while read()/write() go on. */
+    std::atomic<bool> mode_switch_in_progress_ {false};
+
     // Map from RDK joint index to ROS joint index
     // RDK expects: [ext_axis_1, ..., ext_axis_N, arm_joint_1, ..., arm_joint_7]
     std::vector<size_t> rdk_to_ros_map_;
