@@ -198,7 +198,7 @@ JointImpedanceConfigNode::JointImpedanceConfigNode(const std::string& robot_sn,
     // from the first request onwards.
     k_q_ = bounds_.k_q_nom;
     z_q_.assign(joint_names_.size(), kNominalDampingRatio);
-    max_contact_torques_ = bounds_.tau_max;
+    max_torques_ = bounds_.tau_max;
     inertia_scales_.assign(joint_names_.size(), kNominalInertiaScale);
 
     // One group for all three services: each issues a blocking RDK call, and two of those must
@@ -327,7 +327,7 @@ flexiv_msgs::msg::MaxContactTorque JointImpedanceConfigNode::BuildMaxContactTorq
     flexiv_msgs::msg::MaxContactTorque message;
     message.header.stamp = this->now();
     message.joint_names = joint_names_;
-    message.max_contact_torques = max_contact_torques_;
+    message.max_torques = max_torques_;
     message.tau_max = bounds_.tau_max;
     message.in_effect = in_effect_;
     return message;
@@ -387,7 +387,7 @@ bool JointImpedanceConfigNode::Reapply()
     bool apply_joint_impedance = false;
     std::vector<double> k_q;
     std::vector<double> z_q;
-    std::vector<double> max_contact_torques;
+    std::vector<double> max_torques;
     std::vector<double> inertia_scales;
     {
         std::lock_guard<std::mutex> lock(setting_mutex_);
@@ -401,7 +401,7 @@ bool JointImpedanceConfigNode::Reapply()
         }
         k_q = k_q_;
         z_q = z_q_;
-        max_contact_torques = max_contact_torques_;
+        max_torques = max_torques_;
         inertia_scales = inertia_scales_;
     }
 
@@ -417,7 +417,7 @@ bool JointImpedanceConfigNode::Reapply()
         if (apply_max_contact_torque) {
             // Contact torque first, so the clamp is tightened before the stiffness is lowered.
             property = "maximum contact torque";
-            setters_.set_max_contact_torque(max_contact_torques, all_joints);
+            setters_.set_max_contact_torque(max_torques, all_joints);
         }
         if (apply_inertia_scale) {
             property = "inertia shaping scale";
@@ -449,7 +449,7 @@ bool JointImpedanceConfigNode::Reapply()
     }
     if (apply_max_contact_torque) {
         RCLCPP_WARN(this->get_logger(), "Re-applied maximum contact torque %s",
-            Vec2Str(max_contact_torques).c_str());
+            Vec2Str(max_torques).c_str());
     }
     if (apply_inertia_scale) {
         RCLCPP_WARN(this->get_logger(), "Re-applied inertia shaping scale %s",
@@ -575,9 +575,9 @@ void JointImpedanceConfigNode::HandleSetMaxContactTorque(
     std::vector<size_t> selection;
     bool valid = ResolveJointSelection(request->joint_names, joint_names_, selection, message);
     if (valid) {
-        valid = ValidateJointValues(request->max_contact_torques,
-            GatherNamesByIndex(joint_names_, selection), 0.0,
-            GatherByIndex(bounds_.tau_max, selection), "max_contact_torques", message);
+        valid
+            = ValidateJointValues(request->max_torques, GatherNamesByIndex(joint_names_, selection),
+                0.0, GatherByIndex(bounds_.tau_max, selection), "max_torques", message);
     }
 
     if (!valid || !CheckPreconditions(message, deliverable)) {
@@ -596,13 +596,13 @@ void JointImpedanceConfigNode::HandleSetMaxContactTorque(
     bool raised = false;
     {
         std::lock_guard<std::mutex> lock(setting_mutex_);
-        merged = max_contact_torques_;
+        merged = max_torques_;
         for (size_t i = 0; i < selection.size(); ++i) {
-            if (request->max_contact_torques[i] > merged[selection[i]]) {
+            if (request->max_torques[i] > merged[selection[i]]) {
                 raised = true;
             }
         }
-        ApplySelection(merged, selection, request->max_contact_torques);
+        ApplySelection(merged, selection, request->max_torques);
         // Nothing held has reached the robot yet, so this delivery has to carry every group
         // rather than only the named one.
         if (!in_effect_) {
@@ -632,7 +632,7 @@ void JointImpedanceConfigNode::HandleSetMaxContactTorque(
 
     {
         std::lock_guard<std::mutex> lock(setting_mutex_);
-        max_contact_torques_ = merged;
+        max_torques_ = merged;
         customized_max_contact_torque_ = true;
         in_effect_ = deliverable;
         response->setting = BuildMaxContactTorqueMessage();
@@ -642,7 +642,7 @@ void JointImpedanceConfigNode::HandleSetMaxContactTorque(
     response->message = deliverable ? "Maximum contact torque applied." : message;
 
     RCLCPP_WARN(this->get_logger(), "Maximum contact torque of %zu joint(s) set to %s%s",
-        selection.size(), Vec2Str(request->max_contact_torques).c_str(),
+        selection.size(), Vec2Str(request->max_torques).c_str(),
         deliverable ? "" : " (held until the controllers are started)");
     if (raised) {
         RCLCPP_WARN(this->get_logger(),

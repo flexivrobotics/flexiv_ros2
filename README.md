@@ -230,7 +230,7 @@ ros2 topic echo /Enlight_L_123456/flexiv_joint_impedance_config_node/joint_imped
 ros2 service call /Enlight_L_123456/flexiv_joint_impedance_config_node/set_joint_impedance flexiv_msgs/srv/SetJointImpedance "{k_q: [3000.0, 3000.0, 800.0, 800.0, 50.0, 25.0, 25.0]}"
 
 # Maximum contact torque
-ros2 service call /Enlight_L_123456/flexiv_joint_impedance_config_node/set_max_contact_torque flexiv_msgs/srv/SetMaxContactTorque "{max_contact_torques: [50.0, 50.0, 30.0, 30.0, 10.0, 10.0, 10.0]}"
+ros2 service call /Enlight_L_123456/flexiv_joint_impedance_config_node/set_max_contact_torque flexiv_msgs/srv/SetMaxContactTorque "{max_torques: [50.0, 50.0, 30.0, 30.0, 10.0, 10.0, 10.0]}"
 
 # Inertia shaping scale
 ros2 service call /Enlight_L_123456/flexiv_joint_impedance_config_node/set_joint_inertia_scale flexiv_msgs/srv/SetJointInertiaScale "{inertia_scales: [1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8]}"
