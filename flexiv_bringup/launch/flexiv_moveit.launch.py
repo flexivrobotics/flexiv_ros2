@@ -392,15 +392,13 @@ def launch_setup(context):
 
     # ---- Gripper launch + readiness gating (mirrors flexiv.launch.py) ----
     # Grippers run only on real hardware (gripper_ready_gate_condition). Single-arm robots run one
-    # gripper node; dual-arm robots run one per arm group (ARM_1 = left, ARM_2 = right), each a lite
-    # RDK instance sharing the driver's connection.
+    # gripper node; dual-arm robots run one per arm group (ARM_1 = left, ARM_2 = right).
     def gripper_launch(node_name, name, joint_group=None, gripper_joint_names=None):
         args = {
             "gripper_node_name": node_name,
             "robot_sn": robot_sn,
             "device_name": name,
             "use_fake_hardware": use_fake_hardware,
-            "use_lite_rdk": "true",
             "rdk_install_prefix": rdk_install_prefix,
         }
         if joint_group is not None:

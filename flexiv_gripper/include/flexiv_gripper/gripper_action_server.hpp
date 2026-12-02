@@ -69,8 +69,7 @@ private:
     {
         kReachedGoal, // stopped at the target width, or a grasp settled
         kStalled,     // stopped before reaching the target width
-        kUnverified,  // states never changed (e.g. lite RDK), assumed done after an estimate
-        kNoMotion,    // states are live but a grasp moved nothing
+        kNoMotion,    // a grasp moved nothing
         kTimedOut,
         kCanceled,
         kPreempted, // superseded by a newer goal or a stop request
@@ -102,10 +101,6 @@ private:
     std::mutex gripper_states_mutex_;
     flexiv::rdk::GripperStates current_gripper_states_;
 
-    // Set once the gripper states are seen to change, which proves they are received
-    std::atomic<bool> states_live_ {false};
-
-    bool use_lite_rdk_ = false;
     double default_velocity_;
     double default_max_force_;
 
