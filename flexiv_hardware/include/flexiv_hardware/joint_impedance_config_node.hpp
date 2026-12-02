@@ -228,7 +228,7 @@ private:
     mutable std::mutex setting_mutex_;
     std::vector<double> k_q_;
     std::vector<double> z_q_;
-    std::vector<double> max_contact_torques_;
+    std::vector<double> max_torques_;
     std::vector<double> inertia_scales_;
     // Which properties a request has changed, and so have to be re-sent after a mode entry. Never
     // cleared: everything that was ever set has to survive a controller restart.

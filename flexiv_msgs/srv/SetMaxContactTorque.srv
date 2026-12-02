@@ -12,7 +12,7 @@ string[] joint_names
 # Maximum contact torque, one entry per joint in joint_names, or one per covered joint when
 # joint_names is empty. Valid range [0, tau_max]. Raising this increases the force the robot may
 # exert on its surroundings. [Nm]
-float64[] max_contact_torques
+float64[] max_torques
 ---
 bool success
 

@@ -293,7 +293,7 @@ protected:
             = [this](const std::vector<double>& max_torques,
                   const flexiv_hardware::JointMask& touched) {
                   ++contact_torque_calls_;
-                  last_max_contact_torques_ = max_torques;
+                  last_max_torques_ = max_torques;
                   last_touched_ = touched;
               };
         setters.set_joint_inertia_scale
@@ -387,7 +387,7 @@ protected:
     int inertia_calls_ = 0;
     std::vector<double> last_k_q_;
     std::vector<double> last_z_q_;
-    std::vector<double> last_max_contact_torques_;
+    std::vector<double> last_max_torques_;
     std::vector<double> last_inertia_scales_;
     flexiv_hardware::JointMask last_touched_;
 };
@@ -529,7 +529,7 @@ TEST_F(JointImpedanceServiceTest, ReapplySendsEveryPropertyThatWasEverSet)
             ->success);
 
     auto torque_request = std::make_shared<flexiv_msgs::srv::SetMaxContactTorque::Request>();
-    torque_request->max_contact_torques = std::vector<double>(kDoF, 10.0);
+    torque_request->max_torques = std::vector<double>(kDoF, 10.0);
     ASSERT_TRUE(
         Call<flexiv_msgs::srv::SetMaxContactTorque>("set_max_contact_torque", torque_request)
             ->success);
@@ -649,21 +649,21 @@ TEST_F(JointImpedanceServiceTest, PartialMaxContactTorqueMergesIntoTheHeldValues
     StartNode(true, flexiv::rdk::Mode::RT_JOINT_IMPEDANCE);
 
     auto full = std::make_shared<flexiv_msgs::srv::SetMaxContactTorque::Request>();
-    full->max_contact_torques = std::vector<double>(kDoF, 20.0);
+    full->max_torques = std::vector<double>(kDoF, 20.0);
     ASSERT_TRUE(
         Call<flexiv_msgs::srv::SetMaxContactTorque>("set_max_contact_torque", full)->success);
 
     auto request = std::make_shared<flexiv_msgs::srv::SetMaxContactTorque::Request>();
     request->joint_names = {"joint7"};
-    request->max_contact_torques = {5.0};
+    request->max_torques = {5.0};
 
     auto response = Call<flexiv_msgs::srv::SetMaxContactTorque>("set_max_contact_torque", request);
     ASSERT_NE(response, nullptr);
     ASSERT_TRUE(response->success) << response->message;
-    ASSERT_EQ(response->setting.max_contact_torques.size(), kDoF);
-    EXPECT_DOUBLE_EQ(response->setting.max_contact_torques[6], 5.0);
-    EXPECT_DOUBLE_EQ(response->setting.max_contact_torques[0], 20.0);
-    EXPECT_EQ(last_max_contact_torques_, response->setting.max_contact_torques);
+    ASSERT_EQ(response->setting.max_torques.size(), kDoF);
+    EXPECT_DOUBLE_EQ(response->setting.max_torques[6], 5.0);
+    EXPECT_DOUBLE_EQ(response->setting.max_torques[0], 20.0);
+    EXPECT_EQ(last_max_torques_, response->setting.max_torques);
 }
 
 TEST_F(JointImpedanceServiceTest, ReapplyAfterAPartialRequestCoversEveryJoint)
