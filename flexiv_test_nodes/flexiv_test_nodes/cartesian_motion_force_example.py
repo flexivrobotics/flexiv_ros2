@@ -278,7 +278,7 @@ class CartesianMotionForceExample(Node):
         # Force control along Z of the chosen frame, motion control in all other axes.
         root_coord = SetForceControlFrame.Request.WORLD
         if self.force_frame == "tcp":
-            root_coord = SetForceControlFrame.Request.TCP
+            root_coord = SetForceControlFrame.Request.TCP_ONLINE
         self.request_and_wait(
             SetForceControlFrame, "set_force_control_frame", root_coord=[root_coord]
         )

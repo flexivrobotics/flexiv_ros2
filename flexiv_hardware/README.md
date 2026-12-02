@@ -265,7 +265,7 @@ The settings are services, one per RDK call, namespaced like the recovery interf
 | `SetNullSpacePosture()`    | `~/set_null_space_posture`      | `[RobotInfo::q_min, RobotInfo::q_max]`, one per arm joint in URDF order |
 | `SetNullSpaceObjectives()` | `~/set_null_space_objectives`   | `[0, 1]`, `[0, 1]`, `[0.1, 1]` |
 | `SetForceControlAxis()`    | `~/set_force_control_axis`      | `max_linear_vel` in `[0.005, 2.0]` m/s |
-| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD` or `TCP` |
+| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD`, `TCP_ONLINE` (rotates with the TCP) or `TCP_START` (TCP at the call, then fixed) |
 | `SetPassiveForceControl()` | `~/set_passive_force_control`   | – |
 | Motion limits              | `~/set_cartesian_motion_limits` | `> 0`, defaults 0.5 m/s, 1.0 rad/s, 2.0 m/s², 5.0 rad/s²; non-real-time mode only |
 
@@ -278,8 +278,8 @@ ros2 service call /Enlight_L_123456/flexiv_cartesian_motion_force_config_node/se
 Notes:
 - The force/torque sensors are zeroed every time the controller starts, so nothing may be in contact with the robot then.
 - A joint controller and the Cartesian controller cannot run at the same time.
-- Except for passive force control, the settings are only accepted while the controller runs, and every start begins from the robot's defaults.
-- Passive force control is only accepted before the controller starts, and is disabled again when it stops.
+- The settings are only accepted while the controller runs, and every start begins from the robot's defaults.
+- The force control frame and passive force control are only accepted while no axis is force-controlled, i.e. before `set_force_control_axis`.
 - The maximum contact wrench only limits motion-controlled axes, and cannot be enabled while a rotational axis is force-controlled.
 
 ### Dual-arm robots

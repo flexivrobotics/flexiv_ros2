@@ -176,7 +176,7 @@ CartesianMotionForceConfigNode::CartesianMotionForceConfigNode(const std::string
 
 CartesianMotionForceConfigNode::~CartesianMotionForceConfigNode() = default;
 
-bool CartesianMotionForceConfigNode::CheckPreconditions(bool idle_only, std::string& message) const
+bool CartesianMotionForceConfigNode::CheckPreconditions(std::string& message) const
 {
     const auto condition = status_->condition();
     if (!condition.connected) {
@@ -195,14 +195,7 @@ bool CartesianMotionForceConfigNode::CheckPreconditions(bool idle_only, std::str
     }
 
     const auto mode = status_->control_mode.load();
-    if (idle_only && mode != flexiv::rdk::Mode::IDLE) {
-        message
-            = "Only accepted while the robot is idle, i.e. before the Cartesian motion-force "
-              "controller is started. The robot is in "
-              + ControlModeName(mode) + " control mode.";
-        return false;
-    }
-    if (!idle_only && !InCartesianMode(mode)) {
+    if (!InCartesianMode(mode)) {
         message
             = "Only accepted while the Cartesian motion-force controller is running. The "
               "robot is in "
@@ -213,12 +206,12 @@ bool CartesianMotionForceConfigNode::CheckPreconditions(bool idle_only, std::str
 }
 
 void CartesianMotionForceConfigNode::Serve(const std::string& property, const std::string& error,
-    bool idle_only, const std::function<void()>& deliver, bool& success, std::string& message)
+    const std::function<void()>& deliver, bool& success, std::string& message)
 {
     success = false;
     if (!error.empty()) {
         message = error;
-    } else if (CheckPreconditions(idle_only, message)) {
+    } else if (CheckPreconditions(message)) {
         try {
             deliver();
             success = true;
@@ -234,23 +227,6 @@ void CartesianMotionForceConfigNode::Serve(const std::string& property, const st
         RCLCPP_WARN(
             this->get_logger(), "Refused %s request: %s", property.c_str(), message.c_str());
     }
-}
-
-bool CartesianMotionForceConfigNode::DisablePassiveForceControl()
-{
-    if (!passive_force_control_enabled_.load()) {
-        return true;
-    }
-    try {
-        setters_.set_passive_force_control(std::vector<bool>(num_robots(), false));
-    } catch (const std::exception& e) {
-        RCLCPP_ERROR(
-            this->get_logger(), "Could not disable the passive force control: %s", e.what());
-        return false;
-    }
-    passive_force_control_enabled_.store(false);
-    RCLCPP_WARN(this->get_logger(), "Passive force control disabled");
-    return true;
 }
 
 void CartesianMotionForceConfigNode::HandleSetCartesianImpedance(
@@ -283,7 +259,7 @@ void CartesianMotionForceConfigNode::HandleSetCartesianImpedance(
         z_x = Split<kCartDoF>(z_x_flat);
     }
     Serve(
-        "Cartesian impedance", error, false, [&]() { setters_.set_cartesian_impedance(k_x, z_x); },
+        "Cartesian impedance", error, [&]() { setters_.set_cartesian_impedance(k_x, z_x); },
         response->success, response->message);
     response->k_x_nom = k_x_nom;
 }
@@ -310,7 +286,7 @@ void CartesianMotionForceConfigNode::HandleSetCartesianMotionLimits(
             request->max_linear_acc[i], request->max_angular_acc[i]});
     }
     Serve(
-        "Cartesian motion limits", error, false, [&]() { setters_.set_motion_limits(limits); },
+        "Cartesian motion limits", error, [&]() { setters_.set_motion_limits(limits); },
         response->success, response->message);
 }
 
@@ -340,7 +316,7 @@ void CartesianMotionForceConfigNode::HandleSetForceControlAxis(
         max_linear_vel = Split<kCartDoF / 2>(max_linear_vel_flat);
     }
     Serve(
-        "force control axis", error, false,
+        "force control axis", error,
         [&]() { setters_.set_force_control_axis(enabled_axes, max_linear_vel); }, response->success,
         response->message);
 }
@@ -368,10 +344,13 @@ void CartesianMotionForceConfigNode::HandleSetForceControlFrame(
     for (size_t i = 0; error.empty() && i < request->root_coord.size(); ++i) {
         if (request->root_coord[i] == SetForceControlFrame::Request::WORLD) {
             root_coord.push_back(flexiv::rdk::CoordType::WORLD);
-        } else if (request->root_coord[i] == SetForceControlFrame::Request::TCP) {
-            root_coord.push_back(flexiv::rdk::CoordType::TCP);
+        } else if (request->root_coord[i] == SetForceControlFrame::Request::TCP_ONLINE) {
+            root_coord.push_back(flexiv::rdk::CoordType::TCP_ONLINE);
+        } else if (request->root_coord[i] == SetForceControlFrame::Request::TCP_START) {
+            root_coord.push_back(flexiv::rdk::CoordType::TCP_START);
         } else {
-            error = "'root_coord[" + std::to_string(i) + "]' must be WORLD (0) or TCP (1)";
+            error = "'root_coord[" + std::to_string(i)
+                    + "]' must be WORLD (0), TCP_ONLINE (1) or TCP_START (2)";
         }
     }
 
@@ -392,7 +371,7 @@ void CartesianMotionForceConfigNode::HandleSetForceControlFrame(
         }
     }
     Serve(
-        "force control frame", error, false,
+        "force control frame", error,
         [&]() { setters_.set_force_control_frame(root_coord, t_in_root); }, response->success,
         response->message);
 }
@@ -413,9 +392,8 @@ void CartesianMotionForceConfigNode::HandleSetMaxContactWrench(
         max_wrench = Split<kCartDoF>(request->max_wrench);
     }
     Serve(
-        "maximum contact wrench", error, false,
-        [&]() { setters_.set_max_contact_wrench(max_wrench); }, response->success,
-        response->message);
+        "maximum contact wrench", error, [&]() { setters_.set_max_contact_wrench(max_wrench); },
+        response->success, response->message);
 }
 
 void CartesianMotionForceConfigNode::HandleSetNullSpaceObjectives(
@@ -441,9 +419,8 @@ void CartesianMotionForceConfigNode::HandleSetNullSpaceObjectives(
             request->ref_positions_tracking[i]});
     }
     Serve(
-        "null-space objectives", error, false,
-        [&]() { setters_.set_null_space_objectives(objectives); }, response->success,
-        response->message);
+        "null-space objectives", error, [&]() { setters_.set_null_space_objectives(objectives); },
+        response->success, response->message);
 }
 
 void CartesianMotionForceConfigNode::HandleSetNullSpacePosture(
@@ -464,24 +441,18 @@ void CartesianMotionForceConfigNode::HandleSetNullSpacePosture(
 
     const auto& ref_positions = request->ref_positions;
     Serve(
-        "null-space posture", error, false,
-        [&]() { setters_.set_null_space_posture(ref_positions); }, response->success,
-        response->message);
+        "null-space posture", error, [&]() { setters_.set_null_space_posture(ref_positions); },
+        response->success, response->message);
 }
 
 void CartesianMotionForceConfigNode::HandleSetPassiveForceControl(
     const std::shared_ptr<SetPassiveForceControl::Request> request,
     std::shared_ptr<SetPassiveForceControl::Response> response)
 {
-    const auto error = CheckLength(request->enabled.size(), num_robots(), "enabled");
-    const std::vector<bool> enabled(request->enabled.begin(), request->enabled.end());
+    const auto error = CheckLength(request->is_enabled.size(), num_robots(), "is_enabled");
+    const std::vector<bool> enabled(request->is_enabled.begin(), request->is_enabled.end());
     Serve(
-        "passive force control", error, true,
-        [&]() {
-            setters_.set_passive_force_control(enabled);
-            passive_force_control_enabled_.store(
-                std::find(enabled.begin(), enabled.end(), true) != enabled.end());
-        },
+        "passive force control", error, [&]() { setters_.set_passive_force_control(enabled); },
         response->success, response->message);
 }
 
