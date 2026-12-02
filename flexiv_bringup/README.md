@@ -7,7 +7,7 @@ This package contains launch files: the main driver launcher, the MoveIt launch 
 - `test_joint_trajectory_controller.launch.py` - sends joint trajectory goals to the arm controller(s). `arm:=single` (default) targets `flexiv_arm_controller`; `arm:=left` / `arm:=right` target one per-arm controller; `arm:=both` runs the independent control demo, starting the right-arm publisher `right_start_delay` seconds into the left arm's trajectory.
 - `test_cartesian_motion_force_controller.launch.py` - runs the Cartesian motion-force example against the *cartesian_motion_force_controller* of a single-arm robot, started with `flexiv.launch.py robot_controller:=cartesian_motion_force_controller`.
 
-The RDK control modes are selected with `rdk_control_mode` (`joint_position` or `joint_impedance`) and `rdk_realtime_mode`. With `rdk_realtime_mode:=true` (default) the joint and Cartesian commands are streamed in the real-time modes at the controller manager rate; `false` selects the non-real-time modes, where the robot's motion generator smooths the commands within the joint and Cartesian motion limits.
+The RDK control modes are selected with `rdk_control_mode` (`joint_position` or `joint_impedance`) and `rdk_realtime_mode`. With `rdk_realtime_mode:=true` the joint and Cartesian commands are streamed in the real-time modes at the controller manager rate; `false` (default) selects the non-real-time modes, where the robot's motion generator smooths the commands within the joint and Cartesian motion limits.
 
 **NOTE**: The example launch files run the demo nodes from the `flexiv_test_nodes` package, with the parameters defined in `/config`.
 

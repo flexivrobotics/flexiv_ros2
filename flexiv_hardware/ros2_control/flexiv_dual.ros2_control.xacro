@@ -15,7 +15,7 @@
     prefix_right
     robot_sn
     rdk_control_mode:='joint_position'
-    rdk_realtime_mode:=true
+    rdk_realtime_mode:=false
     withhold_on_timeliness_failure:=false
     max_joint_acceleration:=5.0
     use_fake_hardware:=false

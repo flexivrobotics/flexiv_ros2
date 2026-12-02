@@ -434,11 +434,11 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_init(
         }
     }
 
-    // Optional, so that a description without it keeps the real-time modes v2.x has always used
+    // Optional: a description without it uses the non-real-time modes
     const auto realtime_it = info_.hardware_parameters.find("rdk_realtime_mode");
     try {
-        rdk_realtime_ = realtime_it == info_.hardware_parameters.end()
-                        || hardware_interface::parse_bool(realtime_it->second);
+        rdk_realtime_ = realtime_it != info_.hardware_parameters.end()
+                        && hardware_interface::parse_bool(realtime_it->second);
     } catch (const std::invalid_argument& ex) {
         RCLCPP_FATAL(getLogger(), "Parameter 'rdk_realtime_mode': %s", ex.what());
         return hardware_interface::CallbackReturn::ERROR;
