@@ -957,9 +957,13 @@ bool FlexivHardwareInterface::ZeroForceTorqueSensors()
     RCLCPP_WARN(getLogger(),
         "Zeroing the force/torque sensors, make sure nothing is in contact with the robot");
     try {
+        // The zeroing moves nothing, so it must not claim the external axis: a primitive claims it
+        // by default, and the robot faults when a second arm does so while the first holds it.
+        flexiv::rdk::PrimitiveArgs zero_ft("ZeroFTSensor", {});
+        zero_ft.external_axis_control = false;
         std::map<flexiv::rdk::JointGroup, flexiv::rdk::PrimitiveArgs> pt_args;
         for (const auto g : arm_groups_) {
-            pt_args[active_groups_[g].first] = flexiv::rdk::PrimitiveArgs("ZeroFTSensor", {});
+            pt_args[active_groups_[g].first] = zero_ft;
         }
         robot_->SwitchMode(flexiv::rdk::Mode::NRT_PRIMITIVE_EXECUTION);
         robot_->ExecutePrimitive(pt_args);
