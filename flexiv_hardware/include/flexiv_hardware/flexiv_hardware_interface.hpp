@@ -246,7 +246,7 @@ private:
     // interfaces, real-time (streamed every cycle) or non-real-time
     flexiv::rdk::Mode rdk_control_mode_;
     flexiv::rdk::Mode rdk_cartesian_mode_;
-    bool rdk_realtime_ = true;
+    bool rdk_realtime_ = false;
     // Withhold motion once real-time commands arrive late too often, or only warn as the RDK does
     bool withhold_on_timeliness_failure_ = false;
 

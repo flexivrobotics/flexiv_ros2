@@ -647,8 +647,8 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "rdk_realtime_mode",
-            default_value="true",
-            description="Use the real-time RDK modes for the joint position, velocity and Cartesian interfaces, streamed at the controller manager rate. Requires a low-latency host. false selects the non-real-time modes, where the robot's motion generator smooths the commands within the joint and Cartesian motion limits. Options: true, false",
+            default_value="false",
+            description="Use the real-time RDK modes for the joint position, velocity and Cartesian interfaces, streamed at the controller manager rate. Requires a low-latency host. false (default) selects the non-real-time modes, where the robot's motion generator smooths the commands within the joint and Cartesian motion limits. Options: true, false",
             choices=["true", "false"],
         )
     )

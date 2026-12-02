@@ -22,7 +22,7 @@
   <xacro:arg name="initial_positions_file" default="" />
   <!-- Real-time RDK modes for the joint and Cartesian interfaces, streamed at the control rate.
        false selects the non-real-time modes, smoothed by the robot's motion generator. -->
-  <xacro:arg name="rdk_realtime_mode" default="true" />
+  <xacro:arg name="rdk_realtime_mode" default="false" />
   <!-- Withhold motion when real-time commands arrive late too often, or only warn as the RDK does -->
   <xacro:arg name="withhold_on_timeliness_failure" default="false" />
   <!-- Acceleration limit of the robot's joint motion generator in the non-real-time modes [rad/s^2] -->

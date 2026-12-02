@@ -26,11 +26,11 @@ The robot is commanded per RDK joint group: `ARM_1` (left, or the only arm), `AR
 
 ## Real-time control modes
 
-The `rdk_realtime_mode` hardware parameter (xacro and launch arg of the same name, default `true`)
-selects between the real-time RDK modes, which v2.x has always used, and the non-real-time ones:
+The `rdk_realtime_mode` hardware parameter (xacro and launch arg of the same name, default `false`)
+selects between the non-real-time RDK modes and the real-time ones, which v2.x used before v2.2:
 
-| Interface | `true` (default) | `false` |
-| --------- | ---------------- | ------- |
+| Interface | `true` | `false` (default) |
+| --------- | ------ | ----------------- |
 | Position  | `RT_JOINT_POSITION` / `RT_JOINT_IMPEDANCE`, `StreamJointPosition()` | `NRT_JOINT_POSITION` / `NRT_JOINT_IMPEDANCE`, `SendJointPosition()` |
 | Velocity  | same as position, commanded velocity as feed-forward | same as position |
 | Cartesian | `RT_CARTESIAN_MOTION_FORCE`, `StreamCartesianMotionForce()` | `NRT_CARTESIAN_MOTION_FORCE`, `SendCartesianMotionForce()` |
