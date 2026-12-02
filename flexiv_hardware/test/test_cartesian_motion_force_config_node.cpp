@@ -97,8 +97,11 @@ protected:
             = [log](const std::vector<flexiv_hardware::CartesianFlags>&,
                   const std::vector<flexiv_hardware::LinearArray>&) { log("force_control_axis"); };
         setters.set_force_control_frame
-            = [log](const std::vector<flexiv::rdk::CoordType>&,
-                  const std::vector<flexiv_hardware::PoseArray>&) { log("force_control_frame"); };
+            = [this, log](const std::vector<flexiv::rdk::CoordType>& root_coord,
+                  const std::vector<flexiv_hardware::PoseArray>&) {
+                  log("force_control_frame");
+                  last_root_coord_ = root_coord;
+              };
         setters.set_passive_force_control = [this, log](const std::vector<bool>& enabled) {
             log("passive_force_control");
             last_passive_ = enabled;
@@ -187,7 +190,7 @@ protected:
     srv::SetPassiveForceControl::Response::SharedPtr SetPassiveForceControl()
     {
         auto request = std::make_shared<srv::SetPassiveForceControl::Request>();
-        request->enabled.assign(num_robots_, true);
+        request->is_enabled.assign(num_robots_, true);
         return Call<srv::SetPassiveForceControl>("set_passive_force_control", request);
     }
 
@@ -205,6 +208,7 @@ protected:
     std::vector<CartesianArray> last_k_x_;
     std::vector<CartesianMotionLimits> last_limits_;
     std::vector<bool> last_passive_;
+    std::vector<flexiv::rdk::CoordType> last_root_coord_;
 };
 
 }
@@ -283,7 +287,7 @@ TEST_F(CartesianConfigServiceTest, RejectsOutOfRangeAndNonFiniteValues)
         Call<srv::SetNullSpaceObjectives>("set_null_space_objectives", objectives)->success);
 
     auto frame = std::make_shared<srv::SetForceControlFrame::Request>();
-    frame->root_coord = {srv::SetForceControlFrame::Request::TCP};
+    frame->root_coord = {srv::SetForceControlFrame::Request::TCP_ONLINE};
     frame->t_in_root = {0, 0, 0, 0, 0, 0, 0};
     EXPECT_FALSE(Call<srv::SetForceControlFrame>("set_force_control_frame", frame)->success);
 
@@ -314,26 +318,41 @@ TEST_F(CartesianConfigServiceTest, EmptyStiffnessMeansNominalAndReturnsIt)
     EXPECT_EQ(std::vector<double>(last_k_x_[0].begin(), last_k_x_[0].end()), nominal);
 }
 
-TEST_F(CartesianConfigServiceTest, PassiveForceControlIsOnlyAcceptedInIdleAndDisabledOnStop)
+TEST_F(CartesianConfigServiceTest, PassiveForceControlIsOnlyAcceptedInTheCartesianMode)
 {
     StartNode(Mode::IDLE);
 
-    // Nothing to disable until a request enabled it.
-    EXPECT_TRUE(node_->DisablePassiveForceControl());
+    // The RDK rejects it in IDLE: the robot resets it on every entry of the Cartesian mode.
+    EXPECT_FALSE(SetPassiveForceControl()->success);
     EXPECT_TRUE(calls_.empty());
 
+    status_->control_mode.store(Mode::NRT_CARTESIAN_MOTION_FORCE);
     ASSERT_TRUE(SetPassiveForceControl()->success);
     EXPECT_EQ(last_passive_, std::vector<bool> {true});
-
-    // The robot keeps it across mode entries, so the driver disables it when the controller stops.
-    calls_.clear();
-    EXPECT_TRUE(node_->DisablePassiveForceControl());
-    EXPECT_EQ(last_passive_, std::vector<bool> {false});
-    EXPECT_TRUE(node_->DisablePassiveForceControl());
     EXPECT_EQ(calls_, std::vector<std::string> {"passive_force_control"});
+}
 
-    status_->control_mode.store(Mode::NRT_CARTESIAN_MOTION_FORCE);
-    EXPECT_FALSE(SetPassiveForceControl()->success);
+TEST_F(CartesianConfigServiceTest, ForceControlFrameMapsRootCoordinates)
+{
+    StartNode(Mode::NRT_CARTESIAN_MOTION_FORCE);
+
+    for (const auto& [request_coord, rdk_coord] :
+        {std::pair {srv::SetForceControlFrame::Request::WORLD, flexiv::rdk::CoordType::WORLD},
+            std::pair {
+                srv::SetForceControlFrame::Request::TCP_ONLINE, flexiv::rdk::CoordType::TCP_ONLINE},
+            std::pair {srv::SetForceControlFrame::Request::TCP_START,
+                flexiv::rdk::CoordType::TCP_START}}) {
+        auto frame = std::make_shared<srv::SetForceControlFrame::Request>();
+        frame->root_coord = {request_coord};
+        auto response = Call<srv::SetForceControlFrame>("set_force_control_frame", frame);
+        ASSERT_NE(response, nullptr);
+        EXPECT_TRUE(response->success) << response->message;
+        EXPECT_EQ(last_root_coord_, std::vector<flexiv::rdk::CoordType> {rdk_coord});
+    }
+
+    auto invalid = std::make_shared<srv::SetForceControlFrame::Request>();
+    invalid->root_coord = {3};
+    EXPECT_FALSE(Call<srv::SetForceControlFrame>("set_force_control_frame", invalid)->success);
 }
 
 TEST_F(CartesianConfigServiceTest, MotionLimitsNeedTheCartesianModeAndPositiveValues)

@@ -1903,13 +1903,10 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
     }
 
     try {
-        // The robot keeps passive force control across mode entries, so it is disabled once the
-        // Cartesian controller is gone, which the RDK only accepts in IDLE.
+        // Stop the robot once the Cartesian controller is gone, before the buffers are
+        // synchronized. The robot resets every Cartesian setting on the next mode entry.
         if (was_cartesian && !cartesian_claimed_) {
             StopIfOperational();
-            if (cartesian_config_node_) {
-                cartesian_config_node_->DisablePassiveForceControl();
-            }
         }
 
         // Hold before user commands arrive
