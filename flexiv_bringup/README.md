@@ -17,6 +17,6 @@ The RDK control modes are selected with `rdk_control_mode` (`joint_position` or 
 | --- | --- | --- |
 | Enlight-L | `flexiv_controllers.yaml` | `flexiv_arm_controller` (7) |
 | Enlight-LL, MICO-Core | `flexiv_dual_controllers.yaml` | `left_flexiv_arm_controller`, `right_flexiv_arm_controller` (7 + 7) |
-| MICO-Plus, MICO-Ultra | `flexiv_mico_controllers.yaml` | the above + `flexiv_torso_controller` (2) |
+| MICO-Plus, MICO-Ultra-D, MICO-Ultra-O | `flexiv_mico_controllers.yaml` | the above + `flexiv_torso_controller` (2) |
 
 Every config also defines `cartesian_motion_force_controller`, claiming the TCP interfaces of all arms of the robot.

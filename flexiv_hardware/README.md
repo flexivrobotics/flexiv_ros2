@@ -4,7 +4,7 @@
 
 `FlexivHardwareInterface` drives the whole robot through a single RDK connection, whether that
 robot has one arm (Enlight-L), two arms (Enlight-LL, MICO-Core) or two arms plus a pan-tilt torso
-(MICO-Plus, MICO-Ultra). It exports position, velocity and effort command and state interfaces for
+(MICO-Plus, MICO-Ultra-D, MICO-Ultra-O). It exports position, velocity and effort command and state interfaces for
 every joint, plus the 24 digital I/O ports and the per-joint-group Flexiv robot states, and the
 Cartesian motion-force interfaces of each arm.
 

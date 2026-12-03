@@ -28,7 +28,7 @@ For ROS 2 users to easily work with [RDK](https://github.com/flexivrobotics/flex
 >
 > | Line   | Branch                                                                    | RDK      | Supported robots                                        |
 > | ------ | ------------------------------------------------------------------------- | -------- | ------------------------------------------------------- |
-> | **v2** | [humble](https://github.com/flexivrobotics/flexiv_ros2/tree/humble)       | RDK v2.x | Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra |
+> | **v2** | [humble](https://github.com/flexivrobotics/flexiv_ros2/tree/humble)       | RDK v2.x | Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O |
 > | **v1** | [humble-v1](https://github.com/flexivrobotics/flexiv_ros2/tree/humble-v1) | RDK v1.x | Rizon 4/4s/4M/4R/10/10s, AICO1/2 |
 >
 > The default `humble`/`jazzy`/`lyrical` branches track the current **v2** line. For Rizon support on RDK v1.x, use the `humble-v1`/`jazzy-v1`/`lyrical-v1` branches. The two lines use incompatible RDK APIs and are not interchangeable.
@@ -119,7 +119,7 @@ All provided launch files prepend `${rdk_install_prefix}/lib` to `LD_LIBRARY_PAT
 The launch file to start the single-arm robot driver is `flexiv.launch.py` - it loads and starts the robot hardware, joint states broadcaster, Flexiv robot states broadcasters, and robot controller and opens RViZ. The arguments for the launch file are as follows:
 
 - `robot_sn` (*required*) - Serial number of the robot to connect to. Remove any space, for example: Enlight-L-123456
-- `robot_type` (default: *Enlight-L*) - type of the Flexiv robot. Supported values: *Enlight-L* (single-arm), *Enlight-LL*, *MICO-Core*, *MICO-Plus*, *MICO-Ultra* (dual-arm). Dual-arm models share one RDK connection (one `robot_sn`) and expose `left_`/`right_` prefixed joints. **Note:** *MICO-Ultra*'s mobile base is not yet supported in `ros2_control` — its arms (and pan-tilt torso) are controllable, but the mobile base is not driven by this stack.
+- `robot_type` (default: *Enlight-L*) - type of the Flexiv robot. Supported values: *Enlight-L* (single-arm), *Enlight-LL*, *MICO-Core*, *MICO-Plus*, *MICO-Ultra-D*, *MICO-Ultra-O* (dual-arm). *MICO-Ultra-D* (differential-drive base) and *MICO-Ultra-O* (omnidirectional base) both use the *MICO-Ultra* model of `flexiv_description`, and their mobile base is not driven. Dual-arm models share one RDK connection (one `robot_sn`) and expose `left_`/`right_` prefixed joints. **Note:** *MICO-Ultra*'s mobile base is not yet supported in `ros2_control` — its arms (and pan-tilt torso) are controllable, but the mobile base is not driven by this stack.
 - `rdk_control_mode` (default: *joint_position*) - Flexiv RDK control mode for ROS 2 joint position and velocity interfaces. Options: *joint_position* or *joint_impedance*. In joint impedance mode the controller's impedance properties can be set at runtime, see [Joint Impedance Configuration](#joint-impedance-configuration)
 - `rdk_realtime_mode` (default: *false*) - *true* uses the real-time RDK modes (`RT_JOINT_POSITION`, `RT_JOINT_IMPEDANCE`, `RT_CARTESIAN_MOTION_FORCE`), streamed at the controller manager rate, and needs a low-latency host. *false* selects the non-real-time ones, smoothed by the robot's motion generator within the joint and Cartesian motion limits. See [Real-time control modes](flexiv_hardware/README.md#real-time-control-modes)
 - `withhold_on_timeliness_failure` (default: *false*) - with `rdk_realtime_mode:=true`, *true* withholds motion until the controllers are restarted once real-time commands arrive late too often. *false* logs a warning and keeps streaming.
@@ -194,7 +194,7 @@ The robot driver (`flexiv.launch.py`) publishes the following feedback states to
 
 The aggregated `/${robot_sn}/flexiv_robot_states` message also includes the unfiltered wrench fields `raw_tcp_wrench_local` and `raw_tcp_wrench`, which are not published as separate topics.
 
-For dual-arm models (*Enlight-LL*, *MICO-Core*, *MICO-Plus*, *MICO-Ultra*) two robot-states broadcasters run, publishing per-arm states under `left_`/`right_`-prefixed names, e.g. `/left_${robot_sn}/flexiv_robot_states` and `/right_${robot_sn}/flexiv_robot_states` (and the corresponding `tcp_pose`, `tcp_twist`, wrench topics). `/joint_states` contains all 14 arm joints with `left_`/`right_` prefixes (plus the `${robot_sn}_torso_joint1/2` joints on *MICO-Plus*/*MICO-Ultra*).
+For dual-arm models (*Enlight-LL*, *MICO-Core*, *MICO-Plus*, *MICO-Ultra-D*, *MICO-Ultra-O*) two robot-states broadcasters run, publishing per-arm states under `left_`/`right_`-prefixed names, e.g. `/left_${robot_sn}/flexiv_robot_states` and `/right_${robot_sn}/flexiv_robot_states` (and the corresponding `tcp_pose`, `tcp_twist`, wrench topics). `/joint_states` contains all 14 arm joints with `left_`/`right_` prefixes (plus the `${robot_sn}_torso_joint1/2` joints on *MICO-Plus*/*MICO-Ultra*).
 
 ### Fault Handling and Recovery
 
