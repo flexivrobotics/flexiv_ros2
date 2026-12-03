@@ -27,14 +27,26 @@ from launch.substitutions import (
 )
 
 
+# Robot types flexiv_description models under another name
+DESCRIPTION_TYPES = {"MICO-Ultra-D": "MICO-Ultra", "MICO-Ultra-O": "MICO-Ultra"}
+
+
 def launch_setup(context):
     # Initialize Arguments
     robot_type = LaunchConfiguration("robot_type")
     robot_sn = LaunchConfiguration("robot_sn")
     robot_type_str = robot_type.perform(context)
-    dual_arm_robot_types = ["Enlight-LL", "MICO-Core", "MICO-Plus", "MICO-Ultra"]
-    pan_tilt_robot_types = ["MICO-Plus", "MICO-Ultra"]
+    dual_arm_robot_types = [
+        "Enlight-LL",
+        "MICO-Core",
+        "MICO-Plus",
+        "MICO-Ultra-D",
+        "MICO-Ultra-O",
+    ]
+    pan_tilt_robot_types = ["MICO-Plus", "MICO-Ultra-D", "MICO-Ultra-O"]
     is_dual = robot_type_str in dual_arm_robot_types
+    # flexiv_description models both MICO Ultra mobile bases as one MICO-Ultra
+    description_type = DESCRIPTION_TYPES.get(robot_type_str, robot_type_str)
     rdk_control_mode = LaunchConfiguration("rdk_control_mode")
     rdk_realtime_mode = LaunchConfiguration("rdk_realtime_mode")
     withhold_on_timeliness_failure = LaunchConfiguration(
@@ -85,7 +97,7 @@ def launch_setup(context):
                 robot_sn,
                 " ",
                 "robot_type:=",
-                robot_type,
+                description_type,
                 " ",
                 "ros2_control:=true ",
                 "rdk_control_mode:=",
@@ -415,11 +427,13 @@ def launch_setup(context):
     # MICO-Ultra mobile base alert
     mico_ultra_alert = LogInfo(
         msg=(
-            "MICO-Ultra mobile base is NOT supported in ros2_control (v2.1). "
+            "MICO-Ultra mobile base is NOT supported in ros2_control. "
             "The arms and pan-tilt torso are controllable; the mobile base is not "
             "driven by this stack."
         ),
-        condition=IfCondition(PythonExpression(["'", robot_type, "' == 'MICO-Ultra'"])),
+        condition=IfCondition(
+            PythonExpression(["'", robot_type, "' in ('MICO-Ultra-D', 'MICO-Ultra-O')"])
+        ),
     )
 
     nodes = [
@@ -445,7 +459,8 @@ def generate_launch_description():
         "Enlight-LL",
         "MICO-Core",
         "MICO-Plus",
-        "MICO-Ultra",
+        "MICO-Ultra-D",
+        "MICO-Ultra-O",
     ]
 
     declared_arguments = []
@@ -453,7 +468,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "robot_type",
-            description="Type of the Flexiv robot. Single-arm: Enlight-L. Dual-arm: Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra.",
+            description="Type of the Flexiv robot. Single-arm: Enlight-L. Dual-arm: Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O.",
             default_value="Enlight-L",
             choices=robot_types,
         )

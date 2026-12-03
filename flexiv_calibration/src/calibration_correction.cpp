@@ -178,7 +178,10 @@ int main(int argc, char** argv)
         const fs::path description_dir
             = ament_index_cpp::get_package_share_directory("flexiv_description");
         const auto default_template = [&](const std::string& type) {
-            return (description_dir / "config" / type / "default_kinematics.yaml").string();
+            // flexiv_description models both MICO Ultra mobile bases as one MICO-Ultra
+            const bool mico_ultra = type == "MICO-Ultra-D" || type == "MICO-Ultra-O";
+            const std::string model_dir = mico_ultra ? "MICO-Ultra" : type;
+            return (description_dir / "config" / model_dir / "default_kinematics.yaml").string();
         };
 
         // Resolve the template as early as the inputs allow, so a bad one is reported without
