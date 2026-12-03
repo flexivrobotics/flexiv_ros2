@@ -30,15 +30,12 @@ from launch.substitutions import (
 # Every AICO2 platform this driver supports. Keep in sync with the 'paired'
 # group in flexiv_description's config/robot_types.yaml.
 AICO2_TYPES = [
-    "AICO2-4-V1",
-    "AICO2-4-V2",
-    "AICO2-4-D3",
-    "AICO2-4E-D1",
-    "AICO2-4U-D1",
-    "AICO2-10-V1",
-    "AICO2-10-D2",
-    "AICO2-10E-D1",
-    "AICO2-10U-D1",
+    "AICO2-4",
+    "AICO2-4E",
+    "AICO2-4U",
+    "AICO2-10",
+    "AICO2-10E",
+    "AICO2-10U",
 ]
 
 
@@ -156,7 +153,7 @@ def launch_setup(context):
     )
 
     # External axis joints are named after the robot type lowercased with dashes
-    # as underscores, e.g. AICO2-10E-D1 -> aico2_10e_d1. The controller configs
+    # as underscores, e.g. AICO2-10E -> aico2_10e. The controller configs
     # read it as $(var external_axis_type).
     external_axis_type_str = robot_type_str.lower().replace("-", "_")
     set_external_axis_type = SetLaunchConfiguration(
@@ -270,6 +267,7 @@ def launch_setup(context):
                 " ",
                 "external_axis_prefix:=",
                 external_axis_prefix,
+                arm_type_xacro_args,
             ]
         ),
         value_type=str,
@@ -845,7 +843,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "robot_type",
-            default_value="AICO2-4-V1",
+            default_value="AICO2-4",
             description="Type of the AICO2 platform.",
             choices=AICO2_TYPES,
         )

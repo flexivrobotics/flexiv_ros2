@@ -1,6 +1,6 @@
-# Acceleration caps for the external axis joints, shared by AICO1 and AICO2;
+# Acceleration caps for the external axis joints, of the AICO2 platforms;
 # velocity limits come from the URDF. The axis name is the robot type
-# lowercased with dashes as underscores (AICO2-10E-D1 -> aico2_10e_d1), so one
+# lowercased with dashes as underscores (AICO2-10E -> aico2_10e), so one
 # pair of entries covers every model. Joints a given model does not have are
 # simply not matched.
 joint_limits:

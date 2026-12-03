@@ -9,8 +9,6 @@ This package contains launch files: the main driver launcher, the MoveIt launch 
 
 There are also launch files for other robot setups:
 
-- `aico1.launch.py` - the main launcher for Flexiv AICO1 robot.
-- `aico1_moveit.launch.py` - runs MoveIt together with the main driver for Flexiv AICO1 robot.
 - `aico2.launch.py` - the main launcher for Flexiv AICO2 robot.
 - `aico2_moveit.launch.py` - runs MoveIt together with the main driver for Flexiv AICO2 robot.
 - `rizon_dual.launch.py` - the main launcher for Flexiv Rizon dual robot setup.
