@@ -45,11 +45,11 @@
     <xacro:property name="is_single" value="${rtype == 'Enlight-L'}" />
     <xacro:property name="is_enlight_ll" value="${rtype == 'Enlight-LL'}" />
     <xacro:property name="is_mico_core" value="${rtype == 'MICO-Core'}" />
-    <xacro:property name="is_mico_torso" value="${rtype in ['MICO-Plus', 'MICO-Ultra']}" />
+    <xacro:property name="is_mico_torso" value="${rtype in ['MICO-Plus', 'MICO-Ultra-D', 'MICO-Ultra-O']}" />
 
     <xacro:unless value="${is_single or is_enlight_ll or is_mico_core or is_mico_torso}">
       ${xacro.error('robot_type ' + rtype + ' is not supported by this release. Supported: '
-        + 'Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra')}
+        + 'Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O')}
     </xacro:unless>
 
     <!-- Digital IO ports, matching flexiv::rdk::kIOPorts: 16 on the control box, then the M8
@@ -90,7 +90,7 @@
       <!-- Enlight-LL mirrors nothing; the MICO arms face each other. -->
       <xacro:property name="init_right" value="${arm_init if is_enlight_ll else arm_init_mirrored}" />
 
-      <!-- MICO-Plus and MICO-Ultra add two actuated torso joints. -->
+      <!-- MICO-Plus, MICO-Ultra-D and MICO-Ultra-O add two actuated torso joints. -->
       <xacro:unless value="${is_mico_torso}">
         <xacro:flexiv_dual_ros2_control
           prefix_left="${prefix_left}"

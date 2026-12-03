@@ -48,10 +48,6 @@ def load_yaml(package_name, file_path, replacements=None):
         return None
 
 
-# Robot types flexiv_description models under another name
-DESCRIPTION_TYPES = {"MICO-Ultra-D": "MICO-Ultra", "MICO-Ultra-O": "MICO-Ultra"}
-
-
 def launch_setup(context):
     # Initialize Arguments
     robot_type = LaunchConfiguration("robot_type")
@@ -67,8 +63,6 @@ def launch_setup(context):
     ]
     pan_tilt_robot_types = ["MICO-Plus", "MICO-Ultra-D", "MICO-Ultra-O"]
     is_dual = robot_type_str in dual_arm_robot_types
-    # flexiv_description models both MICO Ultra mobile bases as one MICO-Ultra
-    description_type = DESCRIPTION_TYPES.get(robot_type_str, robot_type_str)
     rdk_control_mode = LaunchConfiguration("rdk_control_mode")
     rdk_realtime_mode = LaunchConfiguration("rdk_realtime_mode")
     withhold_on_timeliness_failure = LaunchConfiguration(
@@ -123,7 +117,7 @@ def launch_setup(context):
                 robot_sn,
                 " ",
                 "robot_type:=",
-                description_type,
+                robot_type,
                 " ",
                 "ros2_control:=true ",
                 "rdk_control_mode:=",
@@ -172,7 +166,7 @@ def launch_setup(context):
                 robot_sn,
                 " ",
                 "robot_type:=",
-                description_type,
+                robot_type,
                 " ",
                 "load_gripper:=",
                 load_gripper,

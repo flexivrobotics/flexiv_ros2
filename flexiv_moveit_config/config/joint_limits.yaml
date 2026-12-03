@@ -35,7 +35,7 @@ joint_limits:
     has_acceleration_limits: true
     max_acceleration: 1.0
 
-  # Dual-arm (Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra)
+  # Dual-arm (Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O)
   left_$(var robot_sn)_joint1:
     has_acceleration_limits: true
     max_acceleration: 5.0
@@ -85,7 +85,7 @@ joint_limits:
     has_acceleration_limits: true
     max_acceleration: 1.0
 
-  # 2-DoF torso (MICO-Plus, MICO-Ultra)
+  # 2-DoF torso (MICO-Plus, MICO-Ultra-D, MICO-Ultra-O)
   $(var robot_sn)_torso_joint1:
     has_acceleration_limits: true
     max_acceleration: 1.0

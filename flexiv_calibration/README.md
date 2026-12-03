@@ -16,7 +16,7 @@ ros2 launch flexiv_calibration calibration_correction.launch.py robot_sn:=[robot
 Launch arguments:
 
 - `robot_sn` (*required*) - serial number of the robot to connect to. Remove any space, for example: Enlight-L-123456
-- `robot_type` (default: *empty*) - type of the Flexiv robot, which selects the kinematics file to update. Defaults to the product model reported by the robot. *MICO-Ultra-D* and *MICO-Ultra-O* use the *MICO-Ultra* files.
+- `robot_type` (default: *empty*) - type of the Flexiv robot, which selects the kinematics file to update. Defaults to the product model reported by the robot.
 - `target_filename` (default: *empty*) - write the synced parameters here instead of updating `flexiv_description`. Use this to keep several robots of the same type side by side, and pass the file back with the driver's `kinematics_params_file` argument. This is a destination only: it is never read, and any existing content is replaced.
 - `template_filename` (default: *empty*) - template kinematics YAML file to sync. It supplies the joint list, so only the joints it names get measured values. Defaults to `flexiv_description/config/[robot_type]/default_kinematics.yaml`.
 

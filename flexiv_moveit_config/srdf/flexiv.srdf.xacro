@@ -11,7 +11,7 @@
     <xacro:include filename="$(find flexiv_moveit_config)/srdf/flexiv_macro.srdf.xacro" />
 
     <!-- Determine if this is a dual-arm robot type -->
-    <xacro:property name="is_dual" value="${'$(arg robot_type)' in ['Enlight-LL', 'MICO-Core', 'MICO-Plus', 'MICO-Ultra']}" />
+    <xacro:property name="is_dual" value="${'$(arg robot_type)' in ['Enlight-LL', 'MICO-Core', 'MICO-Plus', 'MICO-Ultra-D', 'MICO-Ultra-O']}" />
 
     <xacro:unless value="${is_dual}">
         <!-- Single-arm -->
@@ -68,7 +68,7 @@
          left_prefix/right_prefix ("<arm>_<sn>_") were defined in the is_dual block above. -->
     <xacro:property name="is_mico_core" value="${'$(arg robot_type)' == 'MICO-Core'}" />
     <xacro:property name="is_mico_pan_tilt"
-        value="${'$(arg robot_type)' in ['MICO-Plus', 'MICO-Ultra']}" />
+        value="${'$(arg robot_type)' in ['MICO-Plus', 'MICO-Ultra-D', 'MICO-Ultra-O']}" />
     <xacro:property name="torso_prefix" value="${'$(arg robot_sn)' + '_torso_'}" />
 
     <!-- The neck and head (flexiv_description jazzy-v3.1) are fixed to the torso link the arms
@@ -106,7 +106,7 @@
         <xacro:mico_neck_head_collisions mount="${torso_prefix}base_link" />
     </xacro:if>
 
-    <!-- MICO-Plus / MICO-Ultra: 2-DoF torso (base_link -> link1 -> link2); arms mount on link2. -->
+    <!-- MICO-Plus / MICO-Ultra-D / MICO-Ultra-O: 2-DoF torso (base_link -> link1 -> link2); arms mount on link2. -->
     <xacro:if value="${is_mico_pan_tilt}">
         <group name="$(arg robot_sn)_torso">
             <joint name="$(arg robot_sn)_torso_joint1" />
