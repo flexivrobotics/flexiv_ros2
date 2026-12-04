@@ -118,29 +118,6 @@
         <state_interface name="effort" />
       </joint>
 
-      <!-- External axis joints. AICO1 mounts a single arm on a positioner, so
-           the axis joints join this robot's interface rather than a paired one. -->
-      <xacro:macro name="ext_axis_joint" params="name">
-        <joint name="${external_axis_prefix}${name}">
-          <command_interface name="position" />
-          <command_interface name="velocity" />
-          <command_interface name="effort" />
-          <state_interface name="position">
-            <param name="initial_value">0.0</param>
-          </state_interface>
-          <state_interface name="velocity" />
-          <state_interface name="effort" />
-        </joint>
-      </xacro:macro>
-
-      <xacro:if value="${external_axis_type == 'aico1_4_v1'}">
-        <!-- joint1 is not actuated on this variant. -->
-        <xacro:ext_axis_joint name="aico1_4_v1_joint2" />
-      </xacro:if>
-      <xacro:if value="${external_axis_type == 'aico1_4_v2'}">
-        <!-- joint2 and joint_head are not actuated on this variant. -->
-        <xacro:ext_axis_joint name="aico1_4_v2_joint1" />
-      </xacro:if>
 
       <!-- Digital IO ports: 16 on the control box plus 2 in each wrist connector.
            Enlight-L and MICO have two wrist connectors (20); Rizon has one (18). -->

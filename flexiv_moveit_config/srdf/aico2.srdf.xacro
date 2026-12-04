@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg robot_type)">
     <!-- parameters -->
-    <xacro:arg name="robot_type" default="AICO2-4-V1" />
+    <xacro:arg name="robot_type" default="AICO2-4" />
     <!-- Axis macro/link names are the robot type lowercased with dashes as
-         underscores, e.g. AICO2-10-V1 -> aico2_10_v1. -->
+         underscores, e.g. AICO2-10E -> aico2_10e. -->
     <xacro:property name="axis_name"
       value="${'$(arg robot_type)'.lower().replace('-', '_')}" />
     <xacro:arg name="external_axis_prefix" default="" />
@@ -15,6 +15,13 @@
     <xacro:arg name="gripper_type_right" default="Grav" />
     <xacro:arg name="load_mounted_ft_sensor_left" default="false" />
     <xacro:arg name="load_mounted_ft_sensor_right" default="false" />
+    <!-- Arm types, to tell a Rizon 4s or 10s, whose wrist sensor splits link7 -->
+    <xacro:arg name="arm_type_left" default="" />
+    <xacro:arg name="arm_type_right" default="" />
+    <xacro:property name="integrated_ft_sensor_left"
+        value="${'$(arg arm_type_left)' in ['Rizon4s', 'Rizon10s']}" />
+    <xacro:property name="integrated_ft_sensor_right"
+        value="${'$(arg arm_type_right)' in ['Rizon4s', 'Rizon10s']}" />
 
     <xacro:include filename="$(find flexiv_moveit_config)/srdf/rizon_macro.srdf.xacro" />
 
@@ -27,11 +34,13 @@
 
     <!-- Left Arm -->
     <xacro:rizon_srdf prefix="${prefix_left}"
-        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)" />
+        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)"
+        integrated_ft_sensor="${integrated_ft_sensor_left}" />
 
     <!-- Right Arm -->
     <xacro:rizon_srdf prefix="${prefix_right}"
-        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)" />
+        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)"
+        integrated_ft_sensor="${integrated_ft_sensor_right}" />
 
     <!-- External Axis Group. Every AICO2 axis has the same
          base_link/link1/link2 topology, so one block covers all of them. -->
@@ -71,13 +80,15 @@
     <xacro:if value="$(arg load_gripper_left)">
         <xacro:include filename="$(find flexiv_moveit_config)/srdf/gripper.srdf.xacro" />
         <xacro:gripper_srdf prefix="${prefix_left}" gripper_type="$(arg gripper_type_left)"
-            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)" />
+            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)"
+            integrated_ft_sensor="${integrated_ft_sensor_left}" />
     </xacro:if>
 
     <xacro:if value="$(arg load_gripper_right)">
         <xacro:include filename="$(find flexiv_moveit_config)/srdf/gripper.srdf.xacro" />
         <xacro:gripper_srdf prefix="${prefix_right}" gripper_type="$(arg gripper_type_right)"
-            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)" />
+            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)"
+            integrated_ft_sensor="${integrated_ft_sensor_right}" />
     </xacro:if>
 
 </robot>
