@@ -1,4 +1,4 @@
-# MICO-Plus / MICO-Ultra. One controller per arm plus one for the 2-DoF torso (pan-tilt /
+# MICO-Plus / MICO-Ultra-D / MICO-Ultra-O. One controller per arm plus one for the 2-DoF torso (pan-tilt /
 # waist), each an independent joint group.
 # MoveIt uses this configuration for controller management
 moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager

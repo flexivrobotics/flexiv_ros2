@@ -80,12 +80,12 @@
 
         <xacro:if value="${load_mounted_ft_sensor}">
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.base_link"
+                link2="${prefix}ft_sensor_base_link"
                 reason="Adjacent" />
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.proximal_link" reason="Adjacent" />
+                link2="${prefix}link7_proximal" reason="Adjacent" />
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.distal_link" reason="Adjacent" />
+                link2="${prefix}link7_distal" reason="Adjacent" />
         </xacro:if>
 
     </xacro:macro>
