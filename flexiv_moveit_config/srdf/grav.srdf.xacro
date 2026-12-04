@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <!-- 'prefix' is the fully-formed prefix, see compute_prefix in rizon_macro.srdf.xacro. -->
-    <xacro:macro name="grav_srdf" params="prefix load_mounted_ft_sensor">
+    <xacro:macro name="grav_srdf" params="prefix load_mounted_ft_sensor integrated_ft_sensor:=false">
 
         <group name="${prefix}grav_gripper">
             <joint name="${prefix}gripper_base_joint" />
@@ -73,18 +73,20 @@
         <disable_collisions link1="${prefix}right_finger_mount" link2="${prefix}right_finger_tip"
             reason="Adjacent" />
 
-        <disable_collisions link1="${prefix}grav_base_link" link2="${prefix}link7" reason="Adjacent" />
+        <!-- On a Rizon 4s or 10s the flange hangs from link7_distal -->
+        <disable_collisions link1="${prefix}grav_base_link"
+            link2="${prefix}${'link7_distal' if integrated_ft_sensor else 'link7'}" reason="Adjacent" />
         <disable_collisions link1="${prefix}grav_base_link" link2="${prefix}flange"
             reason="Adjacent" />
 
         <xacro:if value="${load_mounted_ft_sensor}">
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.base_link"
+                link2="${prefix}ft_sensor_base_link"
                 reason="Adjacent" />
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.proximal_link" reason="Adjacent" />
+                link2="${prefix}link7_proximal" reason="Adjacent" />
             <disable_collisions link1="${prefix}grav_base_link"
-                link2="${prefix}wrist-sensor.distal_link" reason="Adjacent" />
+                link2="${prefix}link7_distal" reason="Adjacent" />
         </xacro:if>
 
     </xacro:macro>

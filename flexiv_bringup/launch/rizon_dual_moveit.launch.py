@@ -224,6 +224,12 @@ def launch_setup(context):
                 " ",
                 "load_mounted_ft_sensor_right:=",
                 load_mounted_ft_sensor_right,
+                " ",
+                "arm_type_left:=",
+                arm_type_left,
+                " ",
+                "arm_type_right:=",
+                arm_type_right,
             ]
         ),
         value_type=str,

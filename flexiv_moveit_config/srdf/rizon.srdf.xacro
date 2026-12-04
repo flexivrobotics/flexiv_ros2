@@ -12,14 +12,20 @@
     <xacro:compute_prefix robot_sn="$(arg robot_sn)" />
     <xacro:property name="prefix" value="${computed_prefix}" lazy_eval="false" />
 
+    <!-- The Rizon 4s and 10s have a wrist force-torque sensor of their own -->
+    <xacro:property name="integrated_ft_sensor"
+        value="${'$(arg robot_type)' in ['Rizon4s', 'Rizon10s']}" />
+
     <xacro:rizon_srdf prefix="${prefix}"
-        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor)" />
+        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor)"
+        integrated_ft_sensor="${integrated_ft_sensor}" />
 
     <!-- Load gripper -->
     <xacro:if value="$(arg load_gripper)">
         <xacro:include filename="$(find flexiv_moveit_config)/srdf/gripper.srdf.xacro" />
         <xacro:gripper_srdf prefix="${prefix}" gripper_type="$(arg gripper_type)"
-            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor)" />
+            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor)"
+            integrated_ft_sensor="${integrated_ft_sensor}" />
     </xacro:if>
 
 </robot>
