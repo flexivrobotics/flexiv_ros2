@@ -9,6 +9,13 @@
     <xacro:arg name="gripper_type_right" default="Grav" />
     <xacro:arg name="load_mounted_ft_sensor_left" default="false" />
     <xacro:arg name="load_mounted_ft_sensor_right" default="false" />
+    <!-- Arm types, to tell a Rizon 4s or 10s, whose wrist sensor splits link7 -->
+    <xacro:arg name="arm_type_left" default="" />
+    <xacro:arg name="arm_type_right" default="" />
+    <xacro:property name="integrated_ft_sensor_left"
+        value="${'$(arg arm_type_left)' in ['Rizon4s', 'Rizon10s']}" />
+    <xacro:property name="integrated_ft_sensor_right"
+        value="${'$(arg arm_type_right)' in ['Rizon4s', 'Rizon10s']}" />
 
     <xacro:include filename="$(find flexiv_moveit_config)/srdf/rizon_macro.srdf.xacro" />
 
@@ -20,11 +27,13 @@
 
     <!-- Left Arm -->
     <xacro:rizon_srdf prefix="${left_arm_prefix}"
-        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)" />
+        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)"
+        integrated_ft_sensor="${integrated_ft_sensor_left}" />
 
     <!-- Right Arm -->
     <xacro:rizon_srdf prefix="${right_arm_prefix}"
-        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)" />
+        load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)"
+        integrated_ft_sensor="${integrated_ft_sensor_right}" />
 
     <!-- Left and Right Arms Collisions -->
     <disable_collisions link1="${left_arm_prefix}base_link" link2="${right_arm_prefix}base_link" reason="Never" />
@@ -34,13 +43,15 @@
     <xacro:if value="$(arg load_gripper_left)">
         <xacro:include filename="$(find flexiv_moveit_config)/srdf/gripper.srdf.xacro" />
         <xacro:gripper_srdf prefix="${left_arm_prefix}" gripper_type="$(arg gripper_type_left)"
-            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)" />
+            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_left)"
+            integrated_ft_sensor="${integrated_ft_sensor_left}" />
     </xacro:if>
 
     <xacro:if value="$(arg load_gripper_right)">
         <xacro:include filename="$(find flexiv_moveit_config)/srdf/gripper.srdf.xacro" />
         <xacro:gripper_srdf prefix="${right_arm_prefix}" gripper_type="$(arg gripper_type_right)"
-            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)" />
+            load_mounted_ft_sensor="$(arg load_mounted_ft_sensor_right)"
+            integrated_ft_sensor="${integrated_ft_sensor_right}" />
     </xacro:if>
 
 </robot>
