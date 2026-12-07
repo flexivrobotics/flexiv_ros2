@@ -93,3 +93,9 @@ joint_limits:
   $(var robot_sn)_torso_joint2:
     has_acceleration_limits: true
     max_acceleration: 4.0
+    # The tilt rests at its initial position 0, which is also its lower limit, and its measured
+    # position reads a hair below it. MoveIt plans only from a start state within the limits, so
+    # it allows 1 mrad of margin there. The robot and ros2_control keep the URDF limits.
+    has_position_limits: true
+    min_position: -0.001
+    max_position: 1.5708
