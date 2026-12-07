@@ -95,11 +95,24 @@ TEST(CommandClaims, ArmEffortAndArmMotionNeedTwoControlModes)
     EXPECT_FALSE(Accepted(Mico(kInterfaceEffort, kInterfacePosition, kInterfacePosition)));
 }
 
-TEST(CommandClaims, CartesianControlExcludesEveryJointController)
+TEST(CommandClaims, CartesianControlExcludesTheJointControllersOfTheArms)
 {
     EXPECT_TRUE(Accepted(Mico(kInterfaceNone, kInterfaceNone, kInterfaceNone), true));
-    EXPECT_FALSE(Accepted(Mico(kInterfacePosition, kInterfaceNone, kInterfaceNone), true));
+    EXPECT_FALSE(Accepted(Mico(kInterfaceNone, kInterfacePosition, kInterfaceNone), true));
+    EXPECT_FALSE(Accepted(Mico(kInterfaceNone, kInterfaceNone, kInterfaceVelocity), true));
     EXPECT_FALSE(Accepted(Mico(kInterfaceNone, kInterfaceEffort, kInterfaceEffort), true));
+    EXPECT_FALSE(Accepted({Arm(kInterfacePosition)}, true));
+}
+
+TEST(CommandClaims, TorsoMayFollowItsPositionControllerInCartesianControl)
+{
+    EXPECT_TRUE(Accepted(Mico(kInterfacePosition, kInterfaceNone, kInterfaceNone), true));
+}
+
+TEST(CommandClaims, TorsoTakesOnlyPositionCommandsInCartesianControl)
+{
+    EXPECT_FALSE(Accepted(Mico(kInterfaceVelocity, kInterfaceNone, kInterfaceNone), true));
+    EXPECT_FALSE(Accepted(Mico(kInterfaceEffort, kInterfaceNone, kInterfaceNone), true));
 }
 
 TEST(CommandClaims, EveryRefusalSaysWhy)

@@ -26,7 +26,10 @@ The robot is commanded per RDK joint group: `ARM_1` (left, or the only arm), `AR
   or left unclaimed, in which case they hold where they were. Under a position command the robot
   holds them with gravity compensation, so they are never left floating under zero torque.
 - The Cartesian interfaces of all arms are claimed together by one
-  `cartesian_motion_force_controller`, and no joint controller may run alongside it.
+  `cartesian_motion_force_controller`, and no joint controller of an arm may run alongside it. The
+  external axes (the torso) carry the arms, whose Cartesian motion compensates for them: they may
+  stay claimed by `flexiv_torso_controller` with the position interface and move while the TCPs
+  hold their targets, or be left unclaimed, in which case they hold where they were.
 
 ## Real-time control modes
 
@@ -291,5 +294,6 @@ Notes:
 
 Every per-arm array holds the left arm's (`ARM_1`) values first, e.g. 12 values for `max_wrench`,
 and the null-space posture covers every arm joint in URDF order (14 values; the MICO torso joints
-are not included). The torso of MICO-Plus/Ultra is not commanded while the Cartesian controller
-runs.
+are not included). The torso of MICO-Plus/Ultra is not part of the Cartesian command: it holds
+where it was, or follows `flexiv_torso_controller` if that keeps running, see
+[Joint groups and controllers](#joint-groups-and-controllers).

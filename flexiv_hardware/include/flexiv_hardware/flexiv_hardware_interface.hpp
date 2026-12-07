@@ -126,11 +126,13 @@ private:
     bool WaitUntilOperational(std::chrono::seconds timeout);
 
     /**
-     * @brief [Non-real-time] Set the command type of the external axes for RT_JOINT_TORQUE: a
-     * torque command when they are claimed with the effort interface, otherwise a position command
-     * that holds them where they are, or that their position controller then updates.
+     * @brief [Non-real-time] Set the command type of the external axes for the given RDK control
+     * mode. In RT_JOINT_TORQUE: a torque command when they are claimed with the effort interface,
+     * otherwise a position command. In RT_CARTESIAN_MOTION_FORCE: a position command. A position
+     * command holds them where they are, until their position controller, if any, updates it.
+     * Nothing to do in the other modes.
      */
-    void PrepareExternalAxisTorqueModeCommands();
+    void PrepareExternalAxisCommands(flexiv::rdk::Mode mode);
 
     /**
      * @brief Set the command buffers of the given joint groups, and the Cartesian commands if
