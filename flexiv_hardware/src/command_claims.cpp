@@ -10,17 +10,19 @@ namespace flexiv_hardware {
 
 std::string CheckCommandClaims(const std::vector<JointGroupClaim>& groups, bool cartesian)
 {
-    bool any_joint = false;
+    bool any_arm = false;
     bool any_effort = false;
     bool arm_motion = false;
     bool arm_idle = false;
     bool external_velocity = false;
+    bool external_effort = false;
     for (const auto& group : groups) {
-        any_joint |= group.interface != kInterfaceNone;
         any_effort |= group.interface == kInterfaceEffort;
         if (group.external_axis) {
             external_velocity |= group.interface == kInterfaceVelocity;
+            external_effort |= group.interface == kInterfaceEffort;
         } else {
+            any_arm |= group.interface != kInterfaceNone;
             arm_motion
                 |= group.interface == kInterfacePosition || group.interface == kInterfaceVelocity;
             arm_idle |= group.interface == kInterfaceNone;
@@ -30,9 +32,18 @@ std::string CheckCommandClaims(const std::vector<JointGroupClaim>& groups, bool 
     // One RDK control mode applies to the whole robot, so the Cartesian, effort and
     // position/velocity interfaces of the arms cannot be in use at the same time. Position on one
     // arm and velocity on the other is fine: both are served by the same RDK control mode.
-    if (cartesian && any_joint) {
-        return "A joint controller and a Cartesian controller cannot run at the same time. "
-               "Stop one before starting the other.";
+    if (cartesian) {
+        // In the Cartesian modes the external axes take position commands, as they carry the
+        // arms, whose Cartesian motion compensates for it
+        if (any_arm) {
+            return "A joint controller of an arm and a Cartesian controller cannot run at the same "
+                   "time. Stop one before starting the other.";
+        }
+        if (external_velocity || external_effort) {
+            return "In Cartesian control the external axes take position commands. Claim them "
+                   "with the position interface, or leave them unclaimed to hold them.";
+        }
+        return {};
     }
     if (!any_effort) {
         return {};

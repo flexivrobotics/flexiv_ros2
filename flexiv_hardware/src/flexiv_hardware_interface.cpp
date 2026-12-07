@@ -1673,6 +1673,38 @@ bool FlexivHardwareInterface::SendCartesianCommands()
         }
     }
 
+    // The external axes carry the arms and take joint position commands. Claimed by their
+    // position controller, they follow its finite commands. Unclaimed, they hold: in the real-time
+    // mode on the target set by the mode switch, in the non-real-time mode by being sent nothing.
+    size_t offset = 0;
+    for (size_t g = 0; g < active_groups_.size(); ++g) {
+        const auto& [group, group_dof] = active_groups_[g];
+        if (group == flexiv::rdk::JointGroup::EXT_AXIS
+            && claimed_interfaces_[g] == kInterfacePosition) {
+            bool finite = true;
+            for (size_t k = 0; k < group_dof; ++k) {
+                finite &= std::isfinite(hw_commands_joint_positions_[rdk_to_ros_map_[offset + k]]);
+            }
+            if (finite && rdk_realtime_) {
+                auto& q_d
+                    = std::get<flexiv::rdk::RtJointPositionCmd>(rt_cartesian_cmds_.at(group)).q_d;
+                for (size_t k = 0; k < group_dof; ++k) {
+                    q_d[k] = hw_commands_joint_positions_[rdk_to_ros_map_[offset + k]];
+                }
+            } else if (finite) {
+                // Bounded by the same joint motion limits as in the non-real-time joint modes
+                auto& nrt_joint_position_cmd = nrt_joint_position_cmds_.at(group);
+                for (size_t k = 0; k < group_dof; ++k) {
+                    nrt_joint_position_cmd.q_d[k]
+                        = hw_commands_joint_positions_[rdk_to_ros_map_[offset + k]];
+                    nrt_joint_position_cmd.dq_d[k] = 0.0;
+                }
+                fresh_nrt_cartesian_cmds.emplace(group, nrt_joint_position_cmd);
+            }
+        }
+        offset += group_dof;
+    }
+
     if (rdk_realtime_) {
         robot_->ExecuteRtCmd(rt_cartesian_cmds_);
         return true;
@@ -1698,14 +1730,19 @@ void FlexivHardwareInterface::AdvanceVelocityTargets(size_t g, double dt)
     }
 }
 
-void FlexivHardwareInterface::PrepareExternalAxisTorqueModeCommands()
+void FlexivHardwareInterface::PrepareExternalAxisCommands(flexiv::rdk::Mode mode)
 {
+    const bool torque_mode = mode == flexiv::rdk::Mode::RT_JOINT_TORQUE;
+    const bool rt_cartesian_mode = mode == flexiv::rdk::Mode::RT_CARTESIAN_MOTION_FORCE;
+    if (!torque_mode && !rt_cartesian_mode) {
+        return;
+    }
     size_t offset = 0;
     for (size_t g = 0; g < active_groups_.size(); ++g) {
         const auto& [group, group_dof] = active_groups_[g];
         if (group == flexiv::rdk::JointGroup::EXT_AXIS) {
-            auto& cmd = rt_joint_torque_cmds_.at(group);
-            if (claimed_interfaces_[g] == kInterfaceEffort) {
+            auto& cmd = torque_mode ? rt_joint_torque_cmds_[group] : rt_cartesian_cmds_[group];
+            if (torque_mode && claimed_interfaces_[g] == kInterfaceEffort) {
                 if (!std::holds_alternative<flexiv::rdk::RtJointTorqueCmd>(cmd)) {
                     flexiv::rdk::RtJointTorqueCmd torque_cmd;
                     torque_cmd.tau_d.assign(group_dof, 0.0);
@@ -1714,9 +1751,11 @@ void FlexivHardwareInterface::PrepareExternalAxisTorqueModeCommands()
                     cmd = std::move(torque_cmd);
                 }
             } else {
-                // Held where they are, or following their position controller from there. The RDK
-                // tracks a position command for the external axes with their gravity compensation
-                // always enabled, so they are never left floating under zero torque.
+                // Held where they are, or following their position controller from there. In
+                // RT_JOINT_TORQUE the RDK tracks a position command for the external axes with
+                // their gravity compensation always enabled, so they are never left floating under
+                // zero torque. In RT_CARTESIAN_MOTION_FORCE the Cartesian motion of the arms
+                // compensates for that of the external axes carrying them.
                 flexiv::rdk::RtJointPositionCmd position_cmd;
                 position_cmd.q_d.resize(group_dof);
                 for (size_t k = 0; k < group_dof; ++k) {
@@ -1980,11 +2019,10 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
         const auto required_mode = RequiredRdkMode();
         const auto current_mode = robot_->mode();
 
-        // In RT_JOINT_TORQUE the external axes take a torque or a position command. Which one is
-        // set here, off the real-time loop, so that write() only fills in the values.
-        if (required_mode == flexiv::rdk::Mode::RT_JOINT_TORQUE) {
-            PrepareExternalAxisTorqueModeCommands();
-        }
+        // In RT_JOINT_TORQUE and RT_CARTESIAN_MOTION_FORCE the external axes take a different type
+        // of command from the arms. It is set here, off the real-time loop, so that write() only
+        // fills in the values.
+        PrepareExternalAxisCommands(required_mode);
 
         if (required_mode == flexiv::rdk::Mode::UNKNOWN) {
             // Nothing is claimed any more
