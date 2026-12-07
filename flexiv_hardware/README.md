@@ -19,8 +19,12 @@ The robot is commanded per RDK joint group: `ARM_1` (left, or the only arm), `AR
   accept and preempt goals independently. A group no controller claims holds its last position
   while the others move.
 - One RDK control mode applies to the whole robot. Position on one group and velocity on another is
-  fine, but the effort interface cannot be mixed with them, and it needs every group claimed, since
-  an unclaimed group could only be sent zero torque and would float.
+  fine, but the effort interface of the arms cannot be mixed with them, and it needs every arm
+  claimed: an arm that is sent no command keeps its last one. The effort interface selects
+  `RT_JOINT_TORQUE`, in which the external axes (the torso) may be claimed with effort, with
+  position, so that `flexiv_torso_controller` keeps running while the arms are torque-controlled,
+  or left unclaimed, in which case they hold where they were. Under a position command the robot
+  holds them with gravity compensation, so they are never left floating under zero torque.
 - The Cartesian interfaces of all arms are claimed together by one
   `cartesian_motion_force_controller`, and no joint controller may run alongside it.
 

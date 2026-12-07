@@ -38,6 +38,7 @@
 // Flexiv
 #include "flexiv/rdk/robot.hpp"
 
+#include "flexiv_hardware/command_claims.hpp"
 #include "flexiv_hardware/cartesian_motion_force_config_node.hpp"
 #include "flexiv_hardware/fault_recovery.hpp"
 #include "flexiv_hardware/interface_bindings.hpp"
@@ -53,18 +54,6 @@ namespace flexiv_hardware {
  * axis group plus up to two single arms (EXT_AXIS, ARM_1, ARM_2).
  */
 constexpr size_t kMaxJointGroups = 3;
-
-/**
- * ROS 2 joint command interface types that this hardware interface can claim and drive.
- * kInterfaceNone means the group is unclaimed.
- */
-enum CommandInterfaceType : uint8_t
-{
-    kInterfaceNone = 0,
-    kInterfacePosition,
-    kInterfaceVelocity,
-    kInterfaceEffort,
-};
 
 using JointGroupClaims = std::array<uint8_t, kMaxJointGroups>;
 
@@ -135,6 +124,13 @@ private:
      * @return True if the robot became operational, false on timeout.
      */
     bool WaitUntilOperational(std::chrono::seconds timeout);
+
+    /**
+     * @brief [Non-real-time] Set the command type of the external axes for RT_JOINT_TORQUE: a
+     * torque command when they are claimed with the effort interface, otherwise a position command
+     * that holds them where they are, or that their position controller then updates.
+     */
+    void PrepareExternalAxisTorqueModeCommands();
 
     /**
      * @brief Set the command buffers of the given joint groups, and the Cartesian commands if
