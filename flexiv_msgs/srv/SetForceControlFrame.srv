@@ -4,10 +4,17 @@
 #
 # An invalid request is rejected as a whole and nothing changes.
 
+# Values of rdk::CoordType. TCP is a deprecated alias of TCP_ONLINE, kept for compatibility.
 uint8 WORLD=0
+uint8 TCP_ONLINE=1
+uint8 TCP_START=2
 uint8 TCP=1
 
-# Root coordinate of t_in_root, 1 per robot. WORLD is fixed, TCP moves with the end effector.
+# Root coordinate of t_in_root, 1 per robot. WORLD stays fixed in the world frame, TCP_ONLINE
+# rotates with the TCP, and TCP_START is the TCP frame at the moment of the call, then fixed in the
+# world frame. Only accepted while force control is disabled on every axis, i.e. before
+# set_force_control_axis. Reset to TCP_ONLINE on every start of the Cartesian motion-force
+# controller.
 uint8[] root_coord
 
 # Transformation from the root coordinate to the force control frame [x, y, z, qw, qx, qy, qz], 7

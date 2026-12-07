@@ -979,7 +979,7 @@ hardware_interface::return_type FlexivDualHardwareInterface::write(
                 if (!robot_pair_->fault()) {
                     withhold_motion(("the robots dropped to " + ControlModeName(mode.first)
                                      + " and " + ControlModeName(mode.second))
-                                        .c_str());
+                            .c_str());
                 }
             } else if (SendMotionCommands(period.seconds())) {
                 // The RDK only warns once real-time commands arrive late too often, it does not
@@ -1254,8 +1254,9 @@ hardware_interface::return_type FlexivDualHardwareInterface::perform_command_mod
 {
     if (cartesian_stop_requested_) {
         cartesian_controller_running_ = false;
+        // The robot resets every Cartesian setting, passive force control included, on the next
+        // mode entry
         StopIfOperational();
-        cartesian_config_node_->DisablePassiveForceControl();
     }
 
     // A joint stopped and not restarted in this switch is released. It holds its position: write()
