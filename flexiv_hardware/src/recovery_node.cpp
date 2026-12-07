@@ -83,7 +83,17 @@ RecoveryNode::RecoveryNode(
         this->get_fully_qualified_name());
 }
 
-RecoveryNode::~RecoveryNode() = default;
+RecoveryNode::~RecoveryNode()
+{
+    // End a running sequence at its next step and wait for it: the sequence calls into the robot,
+    // which the owner releases right after this node. A step blocked in ClearFault() returns within
+    // the RDK's own timeout.
+    shutting_down_.store(true);
+    std::lock_guard<std::mutex> lock(recovery_thread_mutex_);
+    if (recovery_thread_.joinable()) {
+        recovery_thread_.join();
+    }
+}
 
 void RecoveryNode::RefreshRecentEvents()
 {
@@ -164,7 +174,18 @@ void RecoveryNode::PublishStatus()
 rclcpp_action::GoalResponse RecoveryNode::HandleGoal(
     const rclcpp_action::GoalUUID& /*uuid*/, std::shared_ptr<const ErrorRecovery::Goal> /*goal*/)
 {
-    if (recovery_in_progress_.load()) {
+    if (shutting_down_.load()) {
+        return rclcpp_action::GoalResponse::REJECT;
+    }
+    if (!status_->hardware_active.load()) {
+        RCLCPP_WARN(this->get_logger(),
+            "The driver is not active, rejecting goal. Recovery is available once the hardware "
+            "component has started: the start clears a fault present at that time by itself.");
+        return rclcpp_action::GoalResponse::REJECT;
+    }
+    // Claimed here rather than in the sequence, so that two goals arriving together cannot both
+    // be accepted
+    if (recovery_in_progress_.exchange(true)) {
         RCLCPP_WARN(this->get_logger(), "Recovery is already in progress, rejecting goal");
         return rclcpp_action::GoalResponse::REJECT;
     }
@@ -181,13 +202,17 @@ rclcpp_action::CancelResponse RecoveryNode::HandleCancel(
 void RecoveryNode::HandleAccepted(const std::shared_ptr<GoalHandleErrorRecovery>& goal_handle)
 {
     // Recovery blocks for seconds at a time, so it must not run on an executor thread.
-    std::thread {[this, goal_handle]() { this->ExecuteRecovery(goal_handle); }}.detach();
+    std::lock_guard<std::mutex> lock(recovery_thread_mutex_);
+    // The previous sequence released recovery_in_progress_ as its last step before this goal was
+    // accepted, so its thread is at most returning and the join is immediate.
+    if (recovery_thread_.joinable()) {
+        recovery_thread_.join();
+    }
+    recovery_thread_ = std::thread {[this, goal_handle]() { this->ExecuteRecovery(goal_handle); }};
 }
 
 void RecoveryNode::ExecuteRecovery(const std::shared_ptr<GoalHandleErrorRecovery>& goal_handle)
 {
-    recovery_in_progress_.store(true);
-
     auto feedback = std::make_shared<ErrorRecovery::Feedback>();
     auto result = std::make_shared<ErrorRecovery::Result>();
 
@@ -195,9 +220,14 @@ void RecoveryNode::ExecuteRecovery(const std::shared_ptr<GoalHandleErrorRecovery
     RecoveryStateMachine state_machine(robot_);
 
     bool canceled = false;
+    bool shut_down = false;
     bool hold_claimed = false;
 
     while (rclcpp::ok()) {
+        if (shutting_down_.load()) {
+            shut_down = true;
+            break;
+        }
         if (goal_handle->is_canceling()) {
             canceled = true;
             break;
@@ -246,7 +276,12 @@ void RecoveryNode::ExecuteRecovery(const std::shared_ptr<GoalHandleErrorRecovery
     result->message = state_machine.message() + DescribeControllerRestart(restart_required);
     result->requires_controller_restart = restart_required;
 
-    if (canceled) {
+    if (shut_down) {
+        result->success = false;
+        result->message = "Recovery aborted: the driver is shutting down.";
+        goal_handle->abort(result);
+        RCLCPP_WARN(this->get_logger(), "%s", result->message.c_str());
+    } else if (canceled) {
         result->success = false;
         result->message
             = "Recovery canceled by the caller." + DescribeControllerRestart(restart_required);

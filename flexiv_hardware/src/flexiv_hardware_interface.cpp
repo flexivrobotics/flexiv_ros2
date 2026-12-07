@@ -988,6 +988,11 @@ bool FlexivHardwareInterface::ZeroForceTorqueSensors()
 
 void FlexivHardwareInterface::Disconnect()
 {
+    // Refuse new recovery goals, then release the recovery node before robot_system_control_ and
+    // robot_ below: its destructor waits for a running recovery sequence, which calls into them.
+    if (driver_status_) {
+        driver_status_->hardware_active.store(false);
+    }
     if (executor_) {
         executor_->cancel();
     }
@@ -1043,6 +1048,9 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_error(
     const rclcpp_lifecycle::State& /*previous_state*/)
 {
     RCLCPP_ERROR(getLogger(), "Hardware component entered the error state, stopping the robot");
+    if (driver_status_) {
+        driver_status_->hardware_active.store(false);
+    }
 
     try {
         StopIfOperational();
@@ -1258,6 +1266,8 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_activate(
     std::fill(target_pos_.begin(), target_pos_.end(), std::numeric_limits<double>::quiet_NaN());
     driver_status_->commands_synchronized.store(false);
     driver_status_->driver_state.store(DriverState::READY);
+    // Recovery is offered from here on, never alongside the fault clearing above
+    driver_status_->hardware_active.store(true);
 
     RCLCPP_INFO(getLogger(), "System successfully started!");
 
@@ -1270,7 +1280,8 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_deactivate(
     RCLCPP_INFO(getLogger(), "Stopping... please wait...");
 
     // Hold off write() before stopping, so the real-time loop cannot stream a command into a robot
-    // that is being brought to a halt.
+    // that is being brought to a halt. No new recovery may start either.
+    driver_status_->hardware_active.store(false);
     driver_status_->driver_state.store(DriverState::FAULT);
     claimed_interfaces_.fill(kInterfaceNone);
     cartesian_claimed_ = false;
