@@ -127,6 +127,13 @@ private:
     void PublishGripperStates();
 
     /**
+     * @brief Read the states of this node's gripper.
+     * @param[out] states Set to the gripper states if they could be read, left unchanged otherwise.
+     * @return False if the RDK could not report them, which is logged.
+     */
+    bool ReadGripperStates(flexiv::rdk::GripperStates& states);
+
+    /**
      * @brief Stop the gripper.
      * @param[out] response Success or failure of the service call.
      */

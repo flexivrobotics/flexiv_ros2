@@ -107,12 +107,21 @@ TEST(OperationalStatus, EstopIsASafetyLockout)
 
 TEST(OperationalStatus, OperatorGatedStates)
 {
-    for (const auto status : {OperationalStatus::IN_REDUCED_STATE,
-             OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
-             OperationalStatus::IN_AUTO_MODE, OperationalStatus::UNKNOWN}) {
+    for (const auto status :
+        {OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
+            OperationalStatus::IN_AUTO_MODE, OperationalStatus::UNKNOWN}) {
         EXPECT_EQ(ClassifyRecoveryPolicy(Connected(status)), RecoveryPolicy::WAIT_OPERATOR)
             << "status " << OperationalStatusName(status);
     }
+}
+
+TEST(OperationalStatus, ReducedStateIsOperable)
+{
+    // RDK v2.2: the robot stays operational in reduced state and accepts all commands
+    EXPECT_EQ(ClassifyRecoveryPolicy(Connected(OperationalStatus::IN_REDUCED_STATE)),
+        RecoveryPolicy::NONE);
+    const auto message = DescribeRobotCondition(Connected(OperationalStatus::IN_REDUCED_STATE));
+    EXPECT_NE(message.find("operational"), std::string::npos) << message;
 }
 
 TEST(OperationalStatus, RecoveryStatePointsAtFlexivElements)
@@ -170,12 +179,11 @@ TEST(DriverStateDerivation, EstopIsALockoutNotAPlainFault)
 
 TEST(DriverStateDerivation, EveryOtherNonOperationalConditionIsAFault)
 {
-    for (const auto operational_status :
-        {OperationalStatus::NOT_SERVO_ON, OperationalStatus::MINOR_FAULT,
-            OperationalStatus::CRITICAL_FAULT, OperationalStatus::IN_REDUCED_STATE,
-            OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
-            OperationalStatus::IN_AUTO_MODE, OperationalStatus::BOOTING,
-            OperationalStatus::RELEASING_BRAKE, OperationalStatus::UNKNOWN}) {
+    for (const auto operational_status : {OperationalStatus::NOT_SERVO_ON,
+             OperationalStatus::MINOR_FAULT, OperationalStatus::CRITICAL_FAULT,
+             OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
+             OperationalStatus::IN_AUTO_MODE, OperationalStatus::BOOTING,
+             OperationalStatus::RELEASING_BRAKE, OperationalStatus::UNKNOWN}) {
         DriverStatus status;
         SetLatchedCondition(status, true, false, operational_status);
         EXPECT_EQ(status.DeriveDriverState(), DriverState::FAULT)

@@ -94,8 +94,7 @@ std::vector<double> ConvertRDKToROSOrder(
 //========================================= JOINT SELECTION ========================================
 
 bool ResolveJointSelection(const std::vector<std::string>& requested_names,
-    const std::vector<std::string>& joint_names, std::vector<size_t>& indices,
-    std::string& message)
+    const std::vector<std::string>& joint_names, std::vector<size_t>& indices, std::string& message)
 {
     indices.clear();
 
@@ -288,11 +287,10 @@ bool JointImpedanceConfigNode::CheckPreconditions(std::string& message, bool& de
         return false;
     }
 
-    // Both can be true while the driver state is still READY, and either means the safety system is
-    // actively clamping the robot -- the wrong moment to change compliance or a torque limit.
-    if (status_->reduced.load() || status_->recovery_state.load()) {
-        message = "The robot is in a reduced or recovery state. "
-                  + DescribeRobotCondition(condition)
+    // The robot accepts every command in reduced state (RDK v2.2), but in recovery state the
+    // safety system is clamping it -- the wrong moment to change compliance or a torque limit.
+    if (status_->recovery_state.load()) {
+        message = "The robot is in recovery state. " + DescribeRobotCondition(condition)
                   + " Set the impedance properties once it has left that state.";
         return false;
     }
@@ -576,9 +574,9 @@ void JointImpedanceConfigNode::HandleSetMaxContactTorque(
     std::vector<size_t> selection;
     bool valid = ResolveJointSelection(request->joint_names, joint_names_, selection, message);
     if (valid) {
-        valid = ValidateJointValues(request->max_torques,
-            GatherNamesByIndex(joint_names_, selection), 0.0,
-            GatherByIndex(bounds_.tau_max, selection), "max_torques", message);
+        valid
+            = ValidateJointValues(request->max_torques, GatherNamesByIndex(joint_names_, selection),
+                0.0, GatherByIndex(bounds_.tau_max, selection), "max_torques", message);
     }
 
     if (!valid || !CheckPreconditions(message, deliverable)) {

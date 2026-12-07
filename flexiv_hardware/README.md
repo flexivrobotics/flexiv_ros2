@@ -285,10 +285,11 @@ ros2 service call /Enlight_L_123456/flexiv_cartesian_motion_force_config_node/se
 
 Notes:
 - The force/torque sensors are zeroed every time the controller starts, so nothing may be in contact with the robot then.
-- A joint controller and the Cartesian controller cannot run at the same time.
+- A joint controller of an arm and the Cartesian controller cannot run at the same time; the torso controller can.
 - The settings are only accepted while the controller runs, and every start begins from the robot's defaults.
 - The force control frame and passive force control are only accepted while no axis is force-controlled, i.e. before `set_force_control_axis`.
-- The maximum contact wrench only limits motion-controlled axes, and cannot be enabled while a rotational axis is force-controlled.
+- The maximum contact wrench only limits motion-controlled axes.
+- Moment control, i.e. force control of any of the rotational axes Rx, Ry and Rz, faults the robot unless force control is enabled for at most one of the linear axes X, Y and Z, no maximum contact moment is set, and the robot has a 6-axis F/T sensor at the flange (not needed on Enlight robots). `set_force_control_axis` refuses a request that breaks either of the first two, and warns about the sensor on other robots, since the driver cannot detect it.
 
 ### Dual-arm robots
 
