@@ -26,6 +26,7 @@
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 
 #include "flexiv/rdk/robot.hpp"
+#include "flexiv/rdk/safety.hpp"
 #include "flexiv/rdk/utility.hpp"
 #include "flexiv_hardware/fault_recovery.hpp"
 #include "flexiv_hardware/flexiv_hardware_interface.hpp"
@@ -809,6 +810,11 @@ bool FlexivHardwareInterface::StartSupervisoryNodes(const std::string& robot_sn)
     }
 
     CartesianMotionForceBounds cartesian_bounds;
+    // Moment control needs a 6-axis F/T sensor at the flange, unless the robot is an Enlight robot
+    const auto product_model = robot_->info().product_model;
+    cartesian_bounds.moment_control_needs_flange_ft_sensor
+        = product_model != flexiv::rdk::ProductModel::Enlight_L
+          && product_model != flexiv::rdk::ProductModel::Enlight_LL;
     std::vector<double> q_min_rdk;
     std::vector<double> q_max_rdk;
     for (const auto g : arm_groups_) {
@@ -854,8 +860,18 @@ bool FlexivHardwareInterface::StartSupervisoryNodes(const std::string& robot_sn)
         = [this, arm_group](const std::vector<CartesianArray>& wrench) {
               for (size_t arm = 0; arm < arm_groups_.size(); ++arm) {
                   robot_->SetMaxContactWrench(arm_group(arm), wrench[arm]);
+                  max_contact_moment_set_[arm].store(std::isfinite(wrench[arm][3])
+                                                     || std::isfinite(wrench[arm][4])
+                                                     || std::isfinite(wrench[arm][5]));
               }
           };
+    cartesian_setters.max_contact_moment_set = [this]() {
+        std::vector<bool> set(arm_groups_.size());
+        for (size_t arm = 0; arm < arm_groups_.size(); ++arm) {
+            set[arm] = max_contact_moment_set_[arm].load();
+        }
+        return set;
+    };
     cartesian_setters.set_null_space_posture = [this, arm_group](
                                                    const std::vector<double>& ref_positions) {
         const auto rdk = ConvertROSToRDKOrder(ref_positions, cartesian_rdk_to_ros_map_);
@@ -1265,6 +1281,8 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_activate(
     cartesian_claimed_ = false;
     std::fill(target_pos_.begin(), target_pos_.end(), std::numeric_limits<double>::quiet_NaN());
     driver_status_->commands_synchronized.store(false);
+    ReadReducedSafetyLimits();
+    reduced_ = false;
     driver_status_->driver_state.store(DriverState::READY);
     // Recovery is offered from here on, never alongside the fault clearing above
     driver_status_->hardware_active.store(true);
@@ -1419,11 +1437,41 @@ hardware_interface::return_type FlexivHardwareInterface::write(
             // commands were lost. Nothing would stream, so motion stops without a trace otherwise.
             const auto required_mode = RequiredRdkMode();
             const auto mode = robot_->mode();
+
+            // In reduced state the robot follows the commands as they are, and faults if they
+            // still exceed the reduced safety limits 0.3 s after it entered it (RDK v2.2). The
+            // robot's motion generator of the non-real-time modes slows down to the limits the
+            // driver passes, but the commands of the real-time and effort modes cannot be slowed.
+            const bool reduced = robot_->reduced();
+            const bool entered_reduced = reduced && !reduced_;
+            const bool slows_down
+                = reduced_limits_known_
+                  && (required_mode == flexiv::rdk::Mode::NRT_JOINT_POSITION
+                      || required_mode == flexiv::rdk::Mode::NRT_JOINT_IMPEDANCE
+                      || required_mode == flexiv::rdk::Mode::NRT_CARTESIAN_MOTION_FORCE);
+            if (entered_reduced && slows_down) {
+                RCLCPP_WARN(getLogger(),
+                    "The robot entered reduced state: the joint and TCP velocities are capped to "
+                    "the reduced safety limits.");
+            } else if (!reduced && reduced_) {
+                RCLCPP_INFO(getLogger(), "The robot is back in normal state.");
+            }
+            reduced_ = reduced;
+
             if (required_mode != flexiv::rdk::Mode::UNKNOWN && mode != required_mode) {
                 // A fault resets the mode to IDLE too, and is left to read() and recovery
                 if (!robot_->fault()) {
                     withhold_motion(("the robot dropped to " + ControlModeName(mode)).c_str());
                 }
+            } else if (entered_reduced && !slows_down
+                       && required_mode != flexiv::rdk::Mode::UNKNOWN) {
+                withhold_motion(
+                    "the robot entered reduced state. It follows the commands of the real-time and "
+                    "effort modes as they are, and faults if they exceed the reduced safety "
+                    "limits, "
+                    "which the driver cannot bring them within. Restart the controllers once their "
+                    "commands respect the reduced limits, or relaunch with "
+                    "'rdk_realtime_mode:=false', in which the driver slows motion down to them.");
             } else if (SendMotionCommands(period.seconds())) {
                 // The RDK only warns once real-time commands arrive late too often, it does not
                 // throw. Act on the flag only once it was seen clear, since it is still raised from
@@ -1633,6 +1681,7 @@ bool FlexivHardwareInterface::SendJointCommands(double dt)
             std::copy_n(target_pos_.begin() + begin, group_dof, nrt_joint_position_cmd.q_d.begin());
             std::copy_n(
                 target_vel_.begin() + begin, group_dof, nrt_joint_position_cmd.dq_d.begin());
+            ApplyJointVelocityLimits(g, nrt_joint_position_cmd);
             fresh_nrt_joint_position_cmds.emplace(group, nrt_joint_position_cmd);
         }
         offset += group_dof;
@@ -1672,6 +1721,12 @@ bool FlexivHardwareInterface::SendCartesianCommands()
             nrt_cartesian_cmd.twist_d = hw_commands_cartesian_velocity_[arm];
             nrt_cartesian_cmd.max_linear_vel = cartesian_max_linear_vel_[arm].load();
             nrt_cartesian_cmd.max_angular_vel = cartesian_max_angular_vel_[arm].load();
+            if (reduced_ && reduced_limits_known_) {
+                nrt_cartesian_cmd.max_linear_vel
+                    = std::min(nrt_cartesian_cmd.max_linear_vel, reduced_tcp_linear_vel_[arm]);
+                nrt_cartesian_cmd.max_angular_vel
+                    = std::min(nrt_cartesian_cmd.max_angular_vel, reduced_tcp_angular_vel_[arm]);
+            }
             nrt_cartesian_cmd.max_linear_acc = cartesian_max_linear_acc_[arm].load();
             nrt_cartesian_cmd.max_angular_acc = cartesian_max_angular_acc_[arm].load();
             fresh_nrt_cartesian_cmds.emplace(group, nrt_cartesian_cmd);
@@ -1732,6 +1787,50 @@ void FlexivHardwareInterface::AdvanceVelocityTargets(size_t g, double dt)
         velocity_targets_[i]
             = std::clamp(velocity_targets_[i] + hw_commands_joint_velocities_[i] * dt,
                 measured - kMaxVelocityTargetLead, measured + kMaxVelocityTargetLead);
+    }
+}
+
+void FlexivHardwareInterface::ReadReducedSafetyLimits()
+{
+    reduced_limits_known_ = false;
+    try {
+        const auto limits = flexiv::rdk::Safety(*robot_).current_limits();
+        reduced_joint_vel_limits_.assign(arm_groups_.size(), {});
+        for (size_t arm = 0; arm < arm_groups_.size(); ++arm) {
+            const auto& [group, group_dof] = active_groups_[arm_groups_[arm]];
+            const auto& dq_max = limits.dq_max_reduced.at(group);
+            if (dq_max.size() != group_dof) {
+                throw std::runtime_error("the reduced joint velocity limits of "
+                                         + joint_group_name_string(group) + " have "
+                                         + std::to_string(dq_max.size()) + " entries");
+            }
+            reduced_joint_vel_limits_[arm] = dq_max;
+            reduced_tcp_linear_vel_[arm] = limits.tcp_linear_vel_max_reduced.at(group);
+            reduced_tcp_angular_vel_[arm] = limits.tcp_angular_vel_max_reduced.at(group);
+        }
+        reduced_limits_known_ = true;
+    } catch (const std::exception& e) {
+        RCLCPP_WARN(getLogger(),
+            "Could not read the reduced safety limits (%s). In reduced state motion will be "
+            "withheld instead of slowed down.",
+            e.what());
+    }
+}
+
+void FlexivHardwareInterface::ApplyJointVelocityLimits(
+    size_t g, flexiv::rdk::NrtJointPositionCmd& cmd) const
+{
+    size_t offset = 0;
+    for (size_t i = 0; i < g; ++i) {
+        offset += active_groups_[i].second;
+    }
+    const auto arm_it = std::find(arm_groups_.begin(), arm_groups_.end(), g);
+    // Reduced state has no limits for the external axes
+    const bool capped = reduced_ && reduced_limits_known_ && arm_it != arm_groups_.end();
+    const auto arm = static_cast<size_t>(std::distance(arm_groups_.begin(), arm_it));
+    for (size_t k = 0; k < active_groups_[g].second; ++k) {
+        const double nominal = max_joint_vel_[offset + k];
+        cmd.dq_max[k] = capped ? std::min(nominal, reduced_joint_vel_limits_[arm][k]) : nominal;
     }
 }
 
@@ -2033,6 +2132,19 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
         // fills in the values.
         PrepareExternalAxisCommands(required_mode);
 
+        // Controllers started in reduced state stream as usual. Only the non-real-time modes are
+        // slowed down to its limits by the driver.
+        if (robot_->reduced()
+            && (required_mode == flexiv::rdk::Mode::RT_JOINT_POSITION
+                || required_mode == flexiv::rdk::Mode::RT_JOINT_IMPEDANCE
+                || required_mode == flexiv::rdk::Mode::RT_JOINT_TORQUE
+                || required_mode == flexiv::rdk::Mode::RT_CARTESIAN_MOTION_FORCE)) {
+            RCLCPP_WARN(getLogger(),
+                "The robot is in reduced state. In %s the controller commands are followed as they "
+                "are, so they must respect the reduced safety limits, or the robot faults.",
+                ControlModeName(required_mode).c_str());
+        }
+
         if (required_mode == flexiv::rdk::Mode::UNKNOWN) {
             // Nothing is claimed any more
             if (current_mode != flexiv::rdk::Mode::IDLE) {
@@ -2052,6 +2164,7 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
                     cartesian_max_angular_vel_[arm].store(defaults.max_angular_vel);
                     cartesian_max_linear_acc_[arm].store(defaults.max_linear_acc);
                     cartesian_max_angular_acc_[arm].store(defaults.max_angular_acc);
+                    max_contact_moment_set_[arm].store(false);
                 }
             }
 

@@ -104,6 +104,11 @@ struct CartesianMotionForceSetters
     std::function<void(const std::vector<bool>& enabled)> set_passive_force_control;
     /** Non-blocking: stores the limits the control loop passes with ExecuteNrtCmd(). */
     std::function<void(const std::vector<CartesianMotionLimits>& limits)> set_motion_limits;
+    /**
+     * Non-blocking: per arm, whether a maximum contact moment is in effect, i.e. was set to a
+     * finite value since the robot last entered the Cartesian mode. Empty if none is.
+     */
+    std::function<std::vector<bool>()> max_contact_moment_set;
 };
 
 /** @brief Bounds the RDK validates against. */
@@ -112,7 +117,21 @@ struct CartesianMotionForceBounds
     std::vector<CartesianArray> k_x_nom; // One per arm [N/m]:[Nm/rad]
     std::vector<double> q_min;           // ROS arm joint order [rad]
     std::vector<double> q_max;           // ROS arm joint order [rad]
+    /** Moment control needs a 6-axis F/T sensor at the flange, which the RDK cannot report. */
+    bool moment_control_needs_flange_ft_sensor = false;
 };
+
+/**
+ * @brief [Non-blocking] Check the conditions of moment control, i.e. force control of any of the
+ * rotational axes Rx, Ry and Rz, for one arm. The robot only checks them once it applies the
+ * setting, and faults if any is not met (RDK v2.2).
+ * @param[in] enabled_axes The axes to enable for force control, [X, Y, Z, Rx, Ry, Rz].
+ * @param[in] max_contact_moment_set Whether a maximum contact moment is in effect for the arm.
+ * @return Empty if no rotational axis is enabled, or if the conditions are met; otherwise which
+ * one is not. The F/T sensor condition is not checked here, see
+ * CartesianMotionForceBounds::moment_control_needs_flange_ft_sensor.
+ */
+std::string CheckMomentControl(const CartesianFlags& enabled_axes, bool max_contact_moment_set);
 
 //========================================== THE NODE ==============================================
 

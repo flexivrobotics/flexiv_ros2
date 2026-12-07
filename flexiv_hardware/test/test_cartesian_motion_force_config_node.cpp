@@ -395,3 +395,24 @@ TEST_F(CartesianConfigServiceTest, ARobotPairTakesBothHalves)
     posture->ref_positions.assign(2 * kDoF, 0.0);
     EXPECT_TRUE(Call<srv::SetNullSpacePosture>("set_null_space_posture", posture)->success);
 }
+
+TEST(MomentControl, LinearForceControlAloneNeedsNoCheck)
+{
+    using flexiv_hardware::CheckMomentControl;
+    EXPECT_TRUE(CheckMomentControl({true, true, true, false, false, false}, true).empty());
+    EXPECT_TRUE(CheckMomentControl({false, false, false, false, false, false}, true).empty());
+}
+
+TEST(MomentControl, AllowsAtMostOneLinearAxis)
+{
+    using flexiv_hardware::CheckMomentControl;
+    EXPECT_TRUE(CheckMomentControl({false, false, true, true, true, false}, false).empty());
+    EXPECT_TRUE(CheckMomentControl({false, false, false, false, false, true}, false).empty());
+    EXPECT_FALSE(CheckMomentControl({true, false, true, true, false, false}, false).empty());
+}
+
+TEST(MomentControl, IsRefusedWhileAMaximumContactMomentIsSet)
+{
+    using flexiv_hardware::CheckMomentControl;
+    EXPECT_FALSE(CheckMomentControl({false, false, true, true, false, false}, true).empty());
+}

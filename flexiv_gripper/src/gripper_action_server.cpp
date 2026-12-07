@@ -207,8 +207,13 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         std::this_thread::sleep_for(std::chrono::seconds(10));
         RCLCPP_INFO(this->get_logger(), "Gripper initialization completed");
 
-        // Get the current gripper states
-        this->current_gripper_states_ = gripper_->states().at(joint_group_);
+        // Get the current gripper states, which the RDK may not report yet right after Init().
+        // The status timer keeps reading them, so the node carries on if they are late.
+        const auto states_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!ReadGripperStates(this->current_gripper_states_)
+               && std::chrono::steady_clock::now() < states_deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
     } catch (const std::exception& e) {
         RCLCPP_FATAL(this->get_logger(), "%s", e.what());
         throw;
@@ -430,7 +435,9 @@ void GripperActionServer::ExecuteGripperCommand(
     if (target_width > max_width || target_width < 0) {
         RCLCPP_ERROR(this->get_logger(), "Invalid gripper target width: %f. Max width = %f",
             target_width, max_width);
-        fill_result(gripper_->states().at(joint_group_));
+        flexiv::rdk::GripperStates states;
+        ReadGripperStates(states);
+        fill_result(states);
         goal_handle->abort(result);
         return;
     }
@@ -441,7 +448,9 @@ void GripperActionServer::ExecuteGripperCommand(
     } catch (const std::exception& e) {
         RCLCPP_ERROR(
             this->get_logger(), "Gripper %s action has failed: %s", action_name.c_str(), e.what());
-        fill_result(gripper_->states().at(joint_group_));
+        flexiv::rdk::GripperStates states;
+        ReadGripperStates(states);
+        fill_result(states);
         goal_handle->abort(result);
         return;
     }
@@ -511,14 +520,23 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
     const auto steady_time = std::max<std::chrono::nanoseconds>(
         kSettleTime, ToNanoseconds(velocity > 0.0 ? 2.0 * width_tolerance_ / velocity : 0.0));
 
-    const auto initial = gripper_->states().at(joint_group_);
+    flexiv::rdk::GripperStates initial;
+    while (!ReadGripperStates(initial)) {
+        if (!rclcpp::ok()) {
+            return Completion::kShutdown;
+        }
+        if (Clock::now() >= deadline) {
+            return Completion::kTimedOut;
+        }
+        std::this_thread::sleep_for(feedback_period_);
+    }
     bool states_changed = false;
     double reference_width = initial.width;
     auto last_width_change = start;
 
     while (true) {
         std::this_thread::sleep_for(feedback_period_);
-        final_states = gripper_->states().at(joint_group_);
+        const bool states_read = ReadGripperStates(final_states);
         const auto now = Clock::now();
 
         if (!rclcpp::ok()) {
@@ -527,13 +545,19 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
         if (active_goal_id_ != goal_id) {
             return Completion::kPreempted;
         }
+        if (!states_read) {
+            if (now >= deadline) {
+                return Completion::kTimedOut;
+            }
+            continue;
+        }
         if (is_canceling()) {
             try {
                 gripper_->Stop(joint_group_);
             } catch (const std::exception& e) {
                 RCLCPP_ERROR(this->get_logger(), "Failed to stop the gripper: %s", e.what());
             }
-            final_states = gripper_->states().at(joint_group_);
+            ReadGripperStates(final_states);
             return Completion::kCanceled;
         }
         publish_feedback(final_states);
@@ -584,10 +608,27 @@ void GripperActionServer::StopServiceCallback(const std::shared_ptr<Trigger::Res
     }
 }
 
+bool GripperActionServer::ReadGripperStates(flexiv::rdk::GripperStates& states)
+{
+    // Since RDK v2.2 states() throws while the states are not available yet, or do not match the
+    // enabled grippers, e.g. right after Enable() or after another RDK instance changed them. Its
+    // callers run on timers and in detached threads, where an exception would end the node.
+    try {
+        states = gripper_->states().at(joint_group_);
+        return true;
+    } catch (const std::exception& e) {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+            "Gripper states are not available: %s", e.what());
+        return false;
+    }
+}
+
 void GripperActionServer::PublishGripperStates()
 {
     std::lock_guard<std::mutex> lock(gripper_states_mutex_);
-    this->current_gripper_states_ = gripper_->states().at(joint_group_);
+    if (!ReadGripperStates(this->current_gripper_states_)) {
+        return;
+    }
     // Modify the gripper joint states based on the mounted gripper type
     // The gripper joint states below is for the Flexiv Grav GN-01 gripper
     sensor_msgs::msg::JointState gripper_joint_states;
