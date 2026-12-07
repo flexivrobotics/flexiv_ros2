@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "rclcpp/rclcpp.hpp"
@@ -89,6 +90,15 @@ private:
 
     /** Guards against a second recovery starting while one is running. */
     std::atomic<bool> recovery_in_progress_ {false};
+
+    // The thread running the current or the last recovery sequence. It is joined, never detached,
+    // so that the node, and the robot its sequence calls into, cannot be released while a sequence
+    // is still running.
+    std::mutex recovery_thread_mutex_;
+    std::thread recovery_thread_;
+
+    // Set by the destructor to end a running sequence at its next step.
+    std::atomic<bool> shutting_down_ {false};
 
     std::mutex recent_events_mutex_;
     std::vector<flexiv_msgs::msg::RobotEvent> recent_events_;

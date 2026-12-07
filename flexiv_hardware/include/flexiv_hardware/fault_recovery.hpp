@@ -154,6 +154,16 @@ struct DriverStatus
     std::atomic<bool> commands_synchronized {false};
 
     /**
+     * Whether the hardware component is active: on_activate() has completed, and neither
+     * on_deactivate() nor on_error() has started since.
+     *
+     * Recovery is offered only while it is set. Before that, on_activate() clears a fault and
+     * servos the robot on by itself, and a recovery sequence running alongside it would still be
+     * calling into the robot when a failed activation releases it.
+     */
+    std::atomic<bool> hardware_active {false};
+
+    /**
      * @brief [Non-blocking] Latch every condition field from the robot. Does not touch
      * driver_state; use DeriveDriverState() for that, so that a caller can refresh the condition
      * without also committing to the driver state it implies.

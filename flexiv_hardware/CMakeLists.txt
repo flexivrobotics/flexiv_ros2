@@ -85,6 +85,10 @@ if(BUILD_TESTING)
   target_include_directories(test_fault_recovery PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(test_fault_recovery ${PROJECT_NAME} flexiv::flexiv_rdk)
 
+  ament_add_gtest(test_recovery_node test/test_recovery_node.cpp)
+  target_include_directories(test_recovery_node PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(test_recovery_node ${PROJECT_NAME} flexiv::flexiv_rdk)
+
   ament_add_gtest(test_joint_impedance_config_node test/test_joint_impedance_config_node.cpp)
   target_include_directories(test_joint_impedance_config_node PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(test_joint_impedance_config_node ${PROJECT_NAME} flexiv::flexiv_rdk)
