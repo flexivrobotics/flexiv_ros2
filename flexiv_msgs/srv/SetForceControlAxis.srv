@@ -4,7 +4,10 @@
 #
 # An invalid request is rejected as a whole and nothing changes.
 
-# Force control flags [X, Y, Z, Rx, Ry, Rz] in the force control frame, 6 per arm
+# Force control flags [X, Y, Z, Rx, Ry, Rz] in the force control frame, 6 per arm. Moment control,
+# i.e. any of Rx, Ry and Rz, is refused with more than one of X, Y and Z, or while a maximum contact
+# moment is set, since the robot would fault. It also needs a 6-axis F/T sensor at the flange,
+# except on Enlight robots.
 bool[] enabled_axes
 
 # Velocity limit of the force-controlled linear axes [X, Y, Z], 3 per arm, protecting against

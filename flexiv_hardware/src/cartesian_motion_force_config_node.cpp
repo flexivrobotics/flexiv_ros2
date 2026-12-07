@@ -188,9 +188,10 @@ bool CartesianMotionForceConfigNode::CheckPreconditions(std::string& message) co
                   + " Set it once the robot is ready again.";
         return false;
     }
-    if (status_->reduced.load() || status_->recovery_state.load()) {
-        message = "The robot is in a reduced or recovery state. "
-                  + DescribeRobotCondition(condition) + " Set it once it has left that state.";
+    // The robot accepts every command in reduced state (RDK v2.2), but not in recovery state
+    if (status_->recovery_state.load()) {
+        message = "The robot is in recovery state. " + DescribeRobotCondition(condition)
+                  + " Set it once it has left that state.";
         return false;
     }
 
@@ -290,6 +291,21 @@ void CartesianMotionForceConfigNode::HandleSetCartesianMotionLimits(
         response->success, response->message);
 }
 
+std::string CheckMomentControl(const CartesianFlags& enabled_axes, bool max_contact_moment_set)
+{
+    if (!enabled_axes[3] && !enabled_axes[4] && !enabled_axes[5]) {
+        return {};
+    }
+    if (static_cast<int>(enabled_axes[0]) + enabled_axes[1] + enabled_axes[2] > 1) {
+        return "moment control allows force control of at most one of the linear axes X, Y and Z";
+    }
+    if (max_contact_moment_set) {
+        return "moment control requires that no maximum contact moment is set. Set the moment "
+               "entries of max_wrench back to infinity first";
+    }
+    return {};
+}
+
 void CartesianMotionForceConfigNode::HandleSetForceControlAxis(
     const std::shared_ptr<SetForceControlAxis::Request> request,
     std::shared_ptr<SetForceControlAxis::Response> response)
@@ -313,6 +329,27 @@ void CartesianMotionForceConfigNode::HandleSetForceControlAxis(
     if (error.empty()) {
         enabled_axes = Split<kCartDoF>(std::vector<bool>(request->enabled_axes));
         max_linear_vel = Split<kCartDoF / 2>(max_linear_vel_flat);
+
+        // The robot faults on moment control whose conditions are not met, so check them first
+        const auto moment_set = setters_.max_contact_moment_set ? setters_.max_contact_moment_set()
+                                                                : std::vector<bool>();
+        bool moment_control = false;
+        for (size_t arm = 0; arm < enabled_axes.size() && error.empty(); ++arm) {
+            const auto& axes = enabled_axes[arm];
+            moment_control |= axes[3] || axes[4] || axes[5];
+            const auto moment_error
+                = CheckMomentControl(axes, arm < moment_set.size() && moment_set[arm]);
+            if (!moment_error.empty()) {
+                const std::string arm_name
+                    = num_robots() == 1 ? "" : (arm == 0 ? "left arm: " : "right arm: ");
+                error = "Refused, the robot would fault: " + arm_name + moment_error + ".";
+            }
+        }
+        if (error.empty() && moment_control && bounds_.moment_control_needs_flange_ft_sensor) {
+            RCLCPP_WARN(this->get_logger(),
+                "Moment control needs a 6-axis F/T sensor at the flange of this robot, which the "
+                "driver cannot check. Without one the robot faults.");
+        }
     }
     Serve(
         "force control axis", error,

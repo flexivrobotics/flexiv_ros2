@@ -134,6 +134,18 @@ private:
     void PrepareExternalAxisCommands(flexiv::rdk::Mode mode);
 
     /**
+     * @brief [Blocking] Read the reduced-state safety limits of the arms from the robot. On failure
+     * they stay unknown, and motion is withheld instead of slowed down in reduced state.
+     */
+    void ReadReducedSafetyLimits();
+
+    /**
+     * @brief [Real-time] Set the joint velocity limits of a non-real-time joint command for joint
+     * group [g]: the nominal ones, capped by the reduced safety limits while in reduced state.
+     */
+    void ApplyJointVelocityLimits(size_t g, flexiv::rdk::NrtJointPositionCmd& cmd) const;
+
+    /**
      * @brief Set the command buffers of the given joint groups, and the Cartesian commands if
      * [cartesian], to hold the currently measured state, so that a newly started controller cannot
      * apply a stale command.
@@ -265,6 +277,16 @@ private:
 
     // Limits passed with every non-real-time joint position command, in RDK order
     std::vector<double> max_joint_vel_;
+
+    // Reduced-state safety limits, read from the robot on activation, per arm (parallel to
+    // arm_groups_). The robot stays operational in reduced state, but faults once the commands it
+    // follows still exceed these 0.3 s after it entered reduced state.
+    std::vector<std::vector<double>> reduced_joint_vel_limits_;      // RDK joint order [rad/s]
+    std::array<double, kMaxJointGroups> reduced_tcp_linear_vel_ {};  // [m/s]
+    std::array<double, kMaxJointGroups> reduced_tcp_angular_vel_ {}; // [rad/s]
+    bool reduced_limits_known_ = false;
+    // Whether the robot was in reduced state at the last write(). Only write() uses it.
+    bool reduced_ = false;
     std::vector<double> max_joint_acc_;
 
     // Per-cycle targets in RDK order. A real-time mode must receive a command every cycle, so a
@@ -297,6 +319,9 @@ private:
     // Limits passed with every non-real-time Cartesian command of each arm, written by the
     // Cartesian config node
     std::array<std::atomic<double>, kMaxJointGroups> cartesian_max_linear_vel_;
+    // Per arm: a finite maximum contact moment is in effect, which rules out moment control. The
+    // robot resets the maximum contact wrench on every entry into the Cartesian mode.
+    std::array<std::atomic<bool>, kMaxJointGroups> max_contact_moment_set_ {};
     std::array<std::atomic<double>, kMaxJointGroups> cartesian_max_angular_vel_;
     std::array<std::atomic<double>, kMaxJointGroups> cartesian_max_linear_acc_;
     std::array<std::atomic<double>, kMaxJointGroups> cartesian_max_angular_acc_;

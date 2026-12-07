@@ -31,7 +31,9 @@ RecoveryPolicy ClassifyRecoveryPolicy(const RobotCondition& condition)
     }
 
     switch (condition.operational_status) {
+        // The robot is operational in reduced state too, under lower safety limits (RDK v2.2)
         case OperationalStatus::READY:
+        case OperationalStatus::IN_REDUCED_STATE:
             // Missing the 1 kHz deadline too often makes the robot reject real-time commands. The
             // robot is still ready, but the condition needs clearing and reporting.
             return condition.reached_timeliness_failure_limit ? RecoveryPolicy::AUTO_RECOVERABLE
@@ -49,7 +51,6 @@ RecoveryPolicy ClassifyRecoveryPolicy(const RobotCondition& condition)
         case OperationalStatus::ESTOP_NOT_RELEASED:
             return RecoveryPolicy::SAFETY_LOCKOUT;
 
-        case OperationalStatus::IN_REDUCED_STATE:
         case OperationalStatus::IN_RECOVERY_STATE:
         case OperationalStatus::IN_MANUAL_MODE:
         case OperationalStatus::IN_AUTO_MODE:
@@ -95,8 +96,10 @@ std::string DescribeRobotCondition(const RobotCondition& condition)
             return "Emergency stop is pressed. Release the E-stop, then retry recovery.";
 
         case OperationalStatus::IN_REDUCED_STATE:
-            return "Robot is in reduced state. Move the TCP back inside the safety plane or "
-                   "restore the safety input.";
+            return "Robot is in reduced state and operational, under the reduced safety limits. "
+                   "It returns to normal state once the TCP is back inside the safety plane and "
+                   "the "
+                   "safety input is restored.";
 
         case OperationalStatus::IN_RECOVERY_STATE:
             return "Joint position limit violated. Use Flexiv Elements to run the recovery "

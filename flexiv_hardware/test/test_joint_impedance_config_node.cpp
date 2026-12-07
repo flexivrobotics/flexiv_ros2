@@ -461,11 +461,24 @@ TEST_F(JointImpedanceServiceTest, RefusesWhileTheRobotIsFaulted)
     EXPECT_EQ(impedance_calls_, 0);
 }
 
-TEST_F(JointImpedanceServiceTest, RefusesWhileTheRobotIsInAReducedState)
+TEST_F(JointImpedanceServiceTest, AcceptsWhileTheRobotIsInAReducedState)
 {
-    // Reduced state leaves the driver state at READY, so it needs its own check.
+    // RDK v2.2: the robot stays operational in reduced state and accepts all commands
     StartNode(true, flexiv::rdk::Mode::RT_JOINT_IMPEDANCE);
     status_->reduced.store(true);
+
+    auto response
+        = Call<flexiv_msgs::srv::SetJointImpedance>("set_joint_impedance", StiffnessRequest(40.0));
+    ASSERT_NE(response, nullptr);
+    EXPECT_TRUE(response->success);
+    EXPECT_EQ(impedance_calls_, 1);
+}
+
+TEST_F(JointImpedanceServiceTest, RefusesWhileTheRobotIsInRecoveryState)
+{
+    // Recovery state leaves the driver state at READY too, so it needs its own check.
+    StartNode(true, flexiv::rdk::Mode::RT_JOINT_IMPEDANCE);
+    status_->recovery_state.store(true);
 
     auto response
         = Call<flexiv_msgs::srv::SetJointImpedance>("set_joint_impedance", StiffnessRequest(40.0));
