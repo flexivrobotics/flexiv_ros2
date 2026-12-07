@@ -118,8 +118,8 @@ struct CartesianMotionForceBounds
 /**
  * @brief Node that configures the robot's unified Cartesian motion-force controller, hosted on the
  * controller manager's executor. As in the RDK, the settings are only accepted while the robot is
- * in the Cartesian motion-force mode, except passive force control, which is only accepted in IDLE.
- * Nothing is held or re-applied, so every controller start begins from the robot's defaults.
+ * in the Cartesian motion-force mode. Nothing is held or re-applied, so every controller start
+ * begins from the robot's defaults, which the robot restores on every mode entry.
  */
 class CartesianMotionForceConfigNode : public rclcpp::Node
 {
@@ -147,24 +147,14 @@ public:
 
     ~CartesianMotionForceConfigNode() override;
 
-    /**
-     * @brief [Blocking] Disable passive force control if a request enabled it, since the robot
-     * keeps it across mode entries. Called from perform_command_mode_switch() once the Cartesian
-     * controller has stopped and the robot is in IDLE.
-     * @return True if there was nothing to disable or the setter succeeded. Never throws.
-     */
-    bool DisablePassiveForceControl();
-
 private:
     size_t num_robots() const { return bounds_.k_x_nom.size(); }
 
     /**
      * @brief Check the preconditions shared by all services.
-     * @param[in] idle_only Whether the setter is only accepted in IDLE rather than in a Cartesian
-     * motion-force mode.
      * @return False if the request must be refused, with [message] explaining why.
      */
-    bool CheckPreconditions(bool idle_only, std::string& message) const;
+    bool CheckPreconditions(std::string& message) const;
 
     /**
      * @brief Shared flow of all services: refuse on [error] or a failed precondition, otherwise
@@ -172,7 +162,7 @@ private:
      * @param[in] error Validation error, empty if the request is valid.
      * @param[in] deliver Makes the call.
      */
-    void Serve(const std::string& property, const std::string& error, bool idle_only,
+    void Serve(const std::string& property, const std::string& error,
         const std::function<void()>& deliver, bool& success, std::string& message);
 
     void HandleSetCartesianImpedance(const std::shared_ptr<SetCartesianImpedance::Request> request,
@@ -211,9 +201,6 @@ private:
 
     /** Shared by all services, so two blocking RDK calls are never in flight at once. */
     rclcpp::CallbackGroup::SharedPtr service_callback_group_;
-
-    /** Whether a request has enabled passive force control on any robot. */
-    std::atomic<bool> passive_force_control_enabled_ {false};
 };
 
 } /* namespace flexiv_hardware */
