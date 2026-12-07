@@ -1,6 +1,6 @@
 # cartesian_motion_force_controller
 
-Controller forwarding Cartesian motion-force commands to the Flexiv hardware interface, which sends them to the robot with `StreamCartesianMotionForce()`, or `SendCartesianMotionForce()` with `rdk_realtime_mode:=false`.
+Controller forwarding Cartesian motion-force commands to the Flexiv hardware interface, which sends them to the robot with `ExecuteRtCmd()`, or `ExecuteNrtCmd()` with `rdk_realtime_mode:=false`.
 
 - **Parameter** `prefixes`: the joint prefix of each arm to command, naming its `<prefix>tcp` interfaces. One entry for a single-arm robot (`<robot_sn>_`), left then right (`left_<robot_sn>_`, `right_<robot_sn>_`) for a dual-arm robot, whose interfaces must all be claimed together.
 - **Command interfaces** per arm: `cartesian_pose_{x,y,z,qw,qx,qy,qz}`, `cartesian_wrench_{fx,fy,fz,mx,my,mz}`, `cartesian_velocity_{vx,vy,vz,wx,wy,wz}`.

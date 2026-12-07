@@ -71,7 +71,7 @@ struct NullSpaceObjectives
     double ref_positions_tracking = 0.5;
 };
 
-/** Limits passed with every SendCartesianMotionForce() of one arm, defaulting to the RDK's. */
+/** Limits passed with every non-real-time Cartesian command of one arm, defaulting to the RDK's. */
 struct CartesianMotionLimits
 {
     double max_linear_vel = 0.5;  // [m/s]
@@ -102,7 +102,7 @@ struct CartesianMotionForceSetters
         const std::vector<PoseArray>& t_in_root)>
         set_force_control_frame;
     std::function<void(const std::vector<bool>& enabled)> set_passive_force_control;
-    /** Non-blocking: stores the limits the control loop passes to SendCartesianMotionForce(). */
+    /** Non-blocking: stores the limits the control loop passes with ExecuteNrtCmd(). */
     std::function<void(const std::vector<CartesianMotionLimits>& limits)> set_motion_limits;
 };
 
