@@ -1505,20 +1505,46 @@ bool FlexivHardwareInterface::SendJointCommands(double dt)
     const bool torque_control = RequiredRdkMode() == flexiv::rdk::Mode::RT_JOINT_TORQUE;
 
     if (torque_control) {
-        // Every joint group is claimed with the effort interface, see
-        // prepare_command_mode_switch(). A robot cannot hold without torque commands, so nothing
-        // is streamed until every joint has one.
-        if (!std::all_of(hw_commands_joint_efforts_.begin(), hw_commands_joint_efforts_.end(),
-                [](double v) { return std::isfinite(v); })) {
-            return false;
-        }
+        // Every arm is claimed with the effort interface, see CheckCommandClaims(). A robot cannot
+        // hold without torque commands, so nothing is streamed until every joint claimed with the
+        // effort interface has one.
         size_t offset = 0;
-        for (const auto& [group, group_dof] : active_groups_) {
-            auto& tau_d
-                = std::get<flexiv::rdk::RtJointTorqueCmd>(rt_joint_torque_cmds_.at(group)).tau_d;
-            for (size_t k = 0; k < group_dof; ++k) {
-                tau_d[k] = hw_commands_joint_efforts_[rdk_to_ros_map_[offset + k]];
+        for (size_t g = 0; g < active_groups_.size(); ++g) {
+            const auto group_dof = active_groups_[g].second;
+            if (claimed_interfaces_[g] == kInterfaceEffort) {
+                for (size_t k = 0; k < group_dof; ++k) {
+                    if (!std::isfinite(hw_commands_joint_efforts_[rdk_to_ros_map_[offset + k]])) {
+                        return false;
+                    }
+                }
             }
+            offset += group_dof;
+        }
+        offset = 0;
+        for (size_t g = 0; g < active_groups_.size(); ++g) {
+            const auto& [group, group_dof] = active_groups_[g];
+            auto& cmd = rt_joint_torque_cmds_.at(group);
+            if (claimed_interfaces_[g] == kInterfaceEffort) {
+                auto& tau_d = std::get<flexiv::rdk::RtJointTorqueCmd>(cmd).tau_d;
+                for (size_t k = 0; k < group_dof; ++k) {
+                    tau_d[k] = hw_commands_joint_efforts_[rdk_to_ros_map_[offset + k]];
+                }
+            } else if (claimed_interfaces_[g] == kInterfacePosition) {
+                // The external axes following their position controller. A command that is not
+                // finite keeps the last target, as in the motion control modes.
+                auto& q_d = std::get<flexiv::rdk::RtJointPositionCmd>(cmd).q_d;
+                bool finite = true;
+                for (size_t k = 0; k < group_dof; ++k) {
+                    finite
+                        &= std::isfinite(hw_commands_joint_positions_[rdk_to_ros_map_[offset + k]]);
+                }
+                if (finite) {
+                    for (size_t k = 0; k < group_dof; ++k) {
+                        q_d[k] = hw_commands_joint_positions_[rdk_to_ros_map_[offset + k]];
+                    }
+                }
+            }
+            // Unclaimed external axes keep the hold target set by the mode switch
             offset += group_dof;
         }
         robot_->ExecuteRtCmd(rt_joint_torque_cmds_);
@@ -1676,6 +1702,39 @@ void FlexivHardwareInterface::AdvanceVelocityTargets(size_t g, double dt)
         velocity_targets_[i]
             = std::clamp(velocity_targets_[i] + hw_commands_joint_velocities_[i] * dt,
                 measured - kMaxVelocityTargetLead, measured + kMaxVelocityTargetLead);
+    }
+}
+
+void FlexivHardwareInterface::PrepareExternalAxisTorqueModeCommands()
+{
+    size_t offset = 0;
+    for (size_t g = 0; g < active_groups_.size(); ++g) {
+        const auto& [group, group_dof] = active_groups_[g];
+        if (group == flexiv::rdk::JointGroup::EXT_AXIS) {
+            auto& cmd = rt_joint_torque_cmds_.at(group);
+            if (claimed_interfaces_[g] == kInterfaceEffort) {
+                if (!std::holds_alternative<flexiv::rdk::RtJointTorqueCmd>(cmd)) {
+                    flexiv::rdk::RtJointTorqueCmd torque_cmd;
+                    torque_cmd.tau_d.assign(group_dof, 0.0);
+                    torque_cmd.enable_gravity_comp = true;
+                    torque_cmd.enable_soft_limits = true;
+                    cmd = std::move(torque_cmd);
+                }
+            } else {
+                // Held where they are, or following their position controller from there. The RDK
+                // tracks a position command for the external axes with their gravity compensation
+                // always enabled, so they are never left floating under zero torque.
+                flexiv::rdk::RtJointPositionCmd position_cmd;
+                position_cmd.q_d.resize(group_dof);
+                for (size_t k = 0; k < group_dof; ++k) {
+                    position_cmd.q_d[k] = hw_states_joint_positions_[rdk_to_ros_map_[offset + k]];
+                }
+                position_cmd.dq_d.assign(group_dof, 0.0);
+                position_cmd.ddq_d.assign(group_dof, 0.0);
+                cmd = std::move(position_cmd);
+            }
+        }
+        offset += group_dof;
     }
 }
 
@@ -1838,48 +1897,16 @@ hardware_interface::return_type FlexivHardwareInterface::prepare_command_mode_sw
     const bool next_cartesian
         = cartesian_starting || (cartesian_claimed_ && cartesian_stop_count == 0);
 
-    size_t effort_groups = 0;
-    size_t motion_groups = 0;
-    size_t idle_groups = 0;
     bool any_joint_starting = false;
+    std::vector<JointGroupClaim> next_claims(active_groups_.size());
     for (size_t g = 0; g < active_groups_.size(); ++g) {
         any_joint_starting |= starting[g] != kInterfaceNone;
-        switch (next_claimed_interface(claimed_interfaces_[g], starting[g], stopping[g])) {
-            case kInterfaceEffort:
-                effort_groups++;
-                break;
-            case kInterfaceNone:
-                idle_groups++;
-                break;
-            default:
-                motion_groups++;
-                break;
-        }
+        next_claims[g].interface = next_claimed_interface(
+            claimed_interfaces_[g], starting[g], stopping[g]);
+        next_claims[g].external_axis = active_groups_[g].first == flexiv::rdk::JointGroup::EXT_AXIS;
     }
-
-    // One RDK control mode applies to the whole robot, so the Cartesian, effort and
-    // position/velocity interfaces cannot be in use at the same time. Position on one arm and
-    // velocity on the other is fine: both are served by the same RDK control mode.
-    if (next_cartesian && (effort_groups != 0 || motion_groups != 0)) {
-        RCLCPP_ERROR(getLogger(),
-            "A joint controller and a Cartesian controller cannot run at the same time. Stop one "
-            "before starting the other.");
-        return hardware_interface::return_type::ERROR;
-    }
-    if (effort_groups != 0 && motion_groups != 0) {
-        RCLCPP_ERROR(getLogger(),
-            "The effort interface needs RDK control mode RT_JOINT_TORQUE while the "
-            "position/velocity interfaces need a motion control mode, and the RDK control mode "
-            "applies to the whole robot.");
-        return hardware_interface::return_type::ERROR;
-    }
-
-    // An idle joint group in RT_JOINT_TORQUE can only be sent zero torque with gravity
-    // compensation, i.e. left free-floating.
-    if (effort_groups != 0 && idle_groups != 0) {
-        RCLCPP_ERROR(getLogger(),
-            "Effort control requires every joint group to be claimed, otherwise the unclaimed "
-            "group(s) would be left free-floating under zero torque.");
+    if (const auto error = CheckCommandClaims(next_claims, next_cartesian); !error.empty()) {
+        RCLCPP_ERROR(getLogger(), "%s", error.c_str());
         return hardware_interface::return_type::ERROR;
     }
 
@@ -1963,6 +1990,12 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
 
         const auto required_mode = RequiredRdkMode();
         const auto current_mode = robot_->mode();
+
+        // In RT_JOINT_TORQUE the external axes take a torque or a position command. Which one is
+        // set here, off the real-time loop, so that write() only fills in the values.
+        if (required_mode == flexiv::rdk::Mode::RT_JOINT_TORQUE) {
+            PrepareExternalAxisTorqueModeCommands();
+        }
 
         if (required_mode == flexiv::rdk::Mode::UNKNOWN) {
             // Nothing is claimed any more

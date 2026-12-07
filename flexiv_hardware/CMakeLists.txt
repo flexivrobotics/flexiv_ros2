@@ -34,6 +34,7 @@ add_library(
   src/joint_impedance_config_node.cpp
   src/cartesian_motion_force_config_node.cpp
   src/joint_motion_limits.cpp
+  src/command_claims.cpp
 )
 
 target_include_directories(
@@ -88,6 +89,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_recovery_node test/test_recovery_node.cpp)
   target_include_directories(test_recovery_node PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(test_recovery_node ${PROJECT_NAME} flexiv::flexiv_rdk)
+
+  ament_add_gtest(test_command_claims test/test_command_claims.cpp)
+  target_include_directories(test_command_claims PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(test_command_claims ${PROJECT_NAME} flexiv::flexiv_rdk)
 
   ament_add_gtest(test_joint_impedance_config_node test/test_joint_impedance_config_node.cpp)
   target_include_directories(test_joint_impedance_config_node PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
