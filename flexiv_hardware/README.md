@@ -64,8 +64,9 @@ In the non-real-time modes the robot's motion generator chases each joint comman
 and an acceleration limit:
 
 - `max_vel` is each joint's URDF velocity limit.
-- `max_acc` is the `max_joint_acceleration` hardware parameter (xacro arg of the same name),
-  default 5.0 rad/s², the acceleration limit `flexiv_moveit_config` plans with.
+- `max_acc` is each joint's URDF 1.2 acceleration limit (the lower of `acceleration` and
+  `deceleration`), read from the robot description since ros2_control does not carry it. A joint
+  without one falls back to 5.0 rad/s².
 
 ## Error recovery
 

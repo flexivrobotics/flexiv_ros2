@@ -3,6 +3,7 @@
 states published by the robot_states_publisher node.
 
 Author: Flexiv Robotics
+
 License: Apache-2.0
 """
 

@@ -1,11 +1,14 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.16)
 project(flexiv_hardware)
 
-# flexiv_rdk (linked below) requires C++20
+# ROS 2 Lyrical requires C++20
 if(NOT CMAKE_CXX_STANDARD)
   set(CMAKE_CXX_STANDARD 20)
-  set(CMAKE_CXX_STANDARD_REQUIRED ON)
 endif()
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Keep the RDK lib dir on the installed RUNPATH
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
@@ -18,6 +21,7 @@ find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(hardware_interface REQUIRED)
 find_package(pluginlib REQUIRED)
+find_package(urdf REQUIRED)
 find_package(flexiv_msgs REQUIRED)
 find_package(flexiv_rdk REQUIRED)
 
@@ -39,28 +43,29 @@ target_include_directories(
   $<INSTALL_INTERFACE:include>
 )
 
-target_link_libraries(${PROJECT_NAME}
+target_link_libraries(${PROJECT_NAME} PUBLIC
   flexiv::flexiv_rdk
+  flexiv_msgs::flexiv_msgs
+  hardware_interface::hardware_interface
+  pluginlib::pluginlib
+  rclcpp::rclcpp
+  rclcpp_action::rclcpp_action
+  rclcpp_lifecycle::rclcpp_lifecycle
 )
 
-# Link ROS packages
-ament_target_dependencies(
-  ${PROJECT_NAME}
-  flexiv_msgs
-  hardware_interface
-  pluginlib
-  rclcpp
-  rclcpp_action
-  rclcpp_lifecycle
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  urdf::urdf
 )
 
 pluginlib_export_plugin_description_file(hardware_interface flexiv_hardware_interface_plugin.xml)
 
 # INSTALL
 install(
-  TARGETS
-    ${PROJECT_NAME}
-  DESTINATION lib
+  TARGETS ${PROJECT_NAME}
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
 )
 
 install(
@@ -87,6 +92,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_cartesian_motion_force_config_node test/test_cartesian_motion_force_config_node.cpp)
   target_include_directories(test_cartesian_motion_force_config_node PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(test_cartesian_motion_force_config_node ${PROJECT_NAME} flexiv::flexiv_rdk)
+
+  ament_add_gtest(test_joint_motion_limits test/test_joint_motion_limits.cpp)
+  target_include_directories(test_joint_motion_limits PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(test_joint_motion_limits ${PROJECT_NAME} flexiv::flexiv_rdk)
 endif()
 
 # EXPORTS
@@ -94,9 +103,7 @@ ament_export_include_directories(
   include
 )
 
-ament_export_libraries(
-  ${PROJECT_NAME}
-)
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 
 ament_export_dependencies(
   flexiv_msgs

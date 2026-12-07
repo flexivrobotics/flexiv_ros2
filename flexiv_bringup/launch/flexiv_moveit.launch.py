@@ -323,10 +323,7 @@ def launch_setup(context):
     ros2_control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters=[
-            robot_description,
-            ParameterFile(robot_controllers, allow_substs=True),
-        ],
+        parameters=[ParameterFile(robot_controllers, allow_substs=True)],
         output="both",
     )
 
@@ -352,6 +349,7 @@ def launch_setup(context):
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
+        parameters=[ParameterFile(robot_controllers, allow_substs=True)],
         arguments=[
             *robot_controller_names,
             *(["--activate-as-group"] if len(robot_controller_names) > 1 else []),
@@ -362,6 +360,7 @@ def launch_setup(context):
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
         executable="spawner",
+        parameters=[ParameterFile(robot_controllers, allow_substs=True)],
         arguments=[
             "joint_state_broadcaster",
             "--controller-ros-args",
@@ -377,6 +376,7 @@ def launch_setup(context):
             Node(
                 package="controller_manager",
                 executable="spawner",
+                parameters=[ParameterFile(robot_controllers, allow_substs=True)],
                 arguments=["left_flexiv_robot_states_broadcaster"],
                 condition=UnlessCondition(use_fake_hardware),
             )
@@ -385,6 +385,7 @@ def launch_setup(context):
             Node(
                 package="controller_manager",
                 executable="spawner",
+                parameters=[ParameterFile(robot_controllers, allow_substs=True)],
                 arguments=["right_flexiv_robot_states_broadcaster"],
                 condition=UnlessCondition(use_fake_hardware),
             )
@@ -394,6 +395,7 @@ def launch_setup(context):
             Node(
                 package="controller_manager",
                 executable="spawner",
+                parameters=[ParameterFile(robot_controllers, allow_substs=True)],
                 arguments=["flexiv_robot_states_broadcaster"],
                 condition=UnlessCondition(use_fake_hardware),
             )
@@ -553,6 +555,7 @@ def launch_setup(context):
     gpio_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
+        parameters=[ParameterFile(robot_controllers, allow_substs=True)],
         arguments=["gpio_controller"],
         condition=UnlessCondition(use_fake_hardware),
     )

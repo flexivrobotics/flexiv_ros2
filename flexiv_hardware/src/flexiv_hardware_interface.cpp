@@ -483,22 +483,22 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_init(
     }
 
     // Limits for the robot's joint motion generator, in RDK order
-    const auto max_velocities = JointVelocityLimits(info_);
     try {
-        max_joint_acc_ = std::vector<double>(info_.joints.size(), MaxJointAcceleration(info_));
+        max_joint_acc_ = ConvertROSToRDKOrder(JointAccelerationLimits(info_), rdk_to_ros_map_);
     } catch (const std::invalid_argument& ex) {
         RCLCPP_FATAL(getLogger(), "%s", ex.what());
         return hardware_interface::CallbackReturn::ERROR;
     }
-    max_joint_vel_ = ConvertROSToRDKOrder(max_velocities, rdk_to_ros_map_);
+    max_joint_vel_ = ConvertROSToRDKOrder(JointVelocityLimits(info_), rdk_to_ros_map_);
     if (!rdk_realtime_) {
-        std::string max_vel_str;
-        for (double v : max_joint_vel_) {
-            max_vel_str += std::to_string(v) + " ";
+        std::string max_vel_str, max_acc_str;
+        for (size_t i = 0; i < max_joint_vel_.size(); i++) {
+            max_vel_str += std::to_string(max_joint_vel_[i]) + " ";
+            max_acc_str += std::to_string(max_joint_acc_[i]) + " ";
         }
         RCLCPP_INFO(getLogger(),
-            "Joint motion limits (RDK order): max_vel [ %s] rad/s, max_acc %f rad/s^2",
-            max_vel_str.c_str(), max_joint_acc_.front());
+            "Joint motion limits (RDK order): max_vel [ %s] rad/s, max_acc [ %s] rad/s^2",
+            max_vel_str.c_str(), max_acc_str.c_str());
     }
 
     for (size_t i = 0; i < kMaxJointGroups; ++i) {
@@ -599,6 +599,7 @@ bool FlexivHardwareInterface::ResolveJointGroups()
     offset = 0;
     for (const auto& [group, group_dof] : active_groups_) {
         const auto begin = max_joint_vel_.begin() + static_cast<std::ptrdiff_t>(offset);
+        const auto acc_begin = max_joint_acc_.begin() + static_cast<std::ptrdiff_t>(offset);
         auto& pos_cmd = rt_joint_position_cmds_[group];
         pos_cmd.q_d.assign(group_dof, 0.0);
         pos_cmd.dq_d.assign(group_dof, 0.0);
@@ -613,7 +614,7 @@ bool FlexivHardwareInterface::ResolveJointGroups()
         nrt_cmd.q_d.assign(group_dof, 0.0);
         nrt_cmd.dq_d.assign(group_dof, 0.0);
         nrt_cmd.dq_max.assign(begin, begin + static_cast<std::ptrdiff_t>(group_dof));
-        nrt_cmd.ddq_max.assign(group_dof, max_joint_acc_.front());
+        nrt_cmd.ddq_max.assign(acc_begin, acc_begin + static_cast<std::ptrdiff_t>(group_dof));
         offset += group_dof;
     }
 

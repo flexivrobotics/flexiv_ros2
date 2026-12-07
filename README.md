@@ -28,16 +28,16 @@ For ROS 2 users to easily work with [RDK](https://github.com/flexivrobotics/flex
 >
 > | Line   | Branch                                                                    | RDK      | Supported robots                                        |
 > | ------ | ------------------------------------------------------------------------- | -------- | ------------------------------------------------------- |
-> | **v2** | [jazzy](https://github.com/flexivrobotics/flexiv_ros2/tree/jazzy)       | RDK v2.x | Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O |
-> | **v1** | [jazzy-v1](https://github.com/flexivrobotics/flexiv_ros2/tree/jazzy-v1) | RDK v1.x | Rizon 4/4s/4M/4R/10/10s, AICO1/2 |
+> | **v2** | [lyrical](https://github.com/flexivrobotics/flexiv_ros2/tree/lyrical)       | RDK v2.x | Enlight-L, Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O |
+> | **v1** | [lyrical-v1](https://github.com/flexivrobotics/flexiv_ros2/tree/lyrical-v1) | RDK v1.x | Rizon 4/4s/4M/4R/10/10s, AICO1/2 |
 >
 > The default `humble`/`jazzy`/`lyrical` branches track the current **v2** line. For Rizon support on RDK v1.x, use the `humble-v1`/`jazzy-v1`/`lyrical-v1` branches. The two lines use incompatible RDK APIs and are not interchangeable.
 
 ## Getting Started
 
-This branch targets ROS 2 Jazzy (Ubuntu 24.04); for ROS 2 Humble use the [humble](https://github.com/flexivrobotics/flexiv_ros2/tree/humble) branch, and for ROS 2 Lyrical use the [lyrical](https://github.com/flexivrobotics/flexiv_ros2/tree/lyrical) branch. Other versions of Ubuntu and ROS 2 may work, but are not officially supported.
+This branch targets ROS 2 Lyrical (Ubuntu 26.04); for ROS 2 Humble use the [humble](https://github.com/flexivrobotics/flexiv_ros2/tree/humble) branch, and for ROS 2 Jazzy use the [jazzy](https://github.com/flexivrobotics/flexiv_ros2/tree/jazzy) branch. Other versions of Ubuntu and ROS 2 may work, but are not officially supported.
 
-1. Install [ROS 2 Jazzy via Debian Packages](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debians.html)
+1. Install [ROS 2 Lyrical via Debian Packages](https://docs.ros.org/en/lyrical/Installation/Ubuntu-Install-Debs.html)
 
 2. Install the build tools. The ROS package dependencies are installed by `rosdep` in step 4:
 
@@ -54,17 +54,17 @@ This branch targets ROS 2 Jazzy (Ubuntu 24.04); for ROS 2 Humble use the [humble
    ```bash
    mkdir -p ~/flexiv_ros2_ws/src
    cd ~/flexiv_ros2_ws/src
-   git clone https://github.com/flexivrobotics/flexiv_ros2.git -b jazzy
+   git clone https://github.com/flexivrobotics/flexiv_ros2.git -b lyrical
    ```
 
 4. Install dependencies:
 
    ```bash
    cd ~/flexiv_ros2_ws
-   vcs import src < src/flexiv_ros2/flexiv.jazzy.repos --recursive --skip-existing
+   vcs import src < src/flexiv_ros2/flexiv.lyrical.repos --recursive --skip-existing
    touch src/flexiv_rdk/COLCON_IGNORE
    rosdep update
-   rosdep install --from-paths src --ignore-src --rosdistro jazzy -r -y --skip-keys flexiv_rdk
+   rosdep install --from-paths src --ignore-src --rosdistro lyrical -r -y --skip-keys flexiv_rdk
    ```
 
 5. Choose a directory for installing `flexiv_rdk` library and all its dependencies. For example, a new folder named `rdk_install` under the home directory: `~/rdk_install`. Compile and install to the installation directory:
@@ -87,7 +87,7 @@ This branch targets ROS 2 Jazzy (Ubuntu 24.04); for ROS 2 Humble use the [humble
 
    ```bash
    cd ~/flexiv_ros2_ws
-   source /opt/ros/jazzy/setup.bash
+   source /opt/ros/lyrical/setup.bash
    colcon build --symlink-install --cmake-args -DCMAKE_PREFIX_PATH=~/rdk_install
    source install/setup.bash
    ```
@@ -96,7 +96,7 @@ This branch targets ROS 2 Jazzy (Ubuntu 24.04); for ROS 2 Humble use the [humble
 > Remember to source the setup file and the workspace whenever a new terminal is opened:
 >
 > ```bash
-> source /opt/ros/jazzy/setup.bash
+> source /opt/ros/lyrical/setup.bash
 > source ~/flexiv_ros2_ws/install/setup.bash
 > ```
 

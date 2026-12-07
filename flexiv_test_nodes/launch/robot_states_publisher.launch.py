@@ -26,7 +26,6 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     """Generate launch description for Robot States Publisher."""
-
     # Declare launch arguments
     robot_sn_arg = DeclareLaunchArgument(
         "robot_sn", description="Robot serial number (e.g., Enlight-L-123456)"
