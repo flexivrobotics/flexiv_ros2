@@ -44,6 +44,9 @@ struct JointGroupClaim
  * position command, with their gravity compensation always enabled for the latter. So while the
  * arms are in effort control, the external axes may be claimed with effort or position, or left
  * unclaimed, in which case the driver holds them where they are.
+ * @note In the Cartesian motion-force modes the external axes take position commands, and the
+ * Cartesian motion of the arms compensates for them. So while the Cartesian interfaces are claimed,
+ * the external axes may be claimed with position, or left unclaimed to hold them.
  */
 std::string CheckCommandClaims(const std::vector<JointGroupClaim>& groups, bool cartesian);
 
