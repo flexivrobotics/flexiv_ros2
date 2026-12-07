@@ -17,6 +17,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // ROS
@@ -272,10 +273,13 @@ private:
     std::vector<double> target_vel_;
     std::vector<double> target_torque_;
 
-    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtJointPositionCmd> rt_joint_position_cmds_;
-    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtJointTorqueCmd> rt_joint_torque_cmds_;
+    // Commands per joint group, preallocated so that write() does not allocate. The real-time ones
+    // are passed whole to ExecuteRtCmd() every cycle, so they hold the RDK's command variant: an
+    // RtJointPositionCmd, RtJointTorqueCmd or RtCartesianCmd respectively.
+    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtCmd> rt_joint_position_cmds_;
+    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtCmd> rt_joint_torque_cmds_;
     std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtJointPositionCmd> nrt_joint_position_cmds_;
-    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtCartesianCmd> rt_cartesian_cmds_;
+    std::map<flexiv::rdk::JointGroup, flexiv::rdk::RtCmd> rt_cartesian_cmds_;
     std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtCartesianCmd> nrt_cartesian_cmds_;
 
     // Whether the timeliness failure flag has been seen clear since the last controller start. The
