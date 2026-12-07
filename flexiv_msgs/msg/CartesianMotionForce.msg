@@ -1,5 +1,5 @@
 # Cartesian motion-force command for one arm, consumed by cartesian_motion_force_controller and
-# forwarded to flexiv::rdk::Robot::SendCartesianMotionForce() or StreamCartesianMotionForce().
+# forwarded to flexiv::rdk::Robot::ExecuteNrtCmd() or ExecuteRtCmd().
 
 # Header. frame_id is ignored: the pose is always expressed in the robot's world frame.
 std_msgs/Header header
