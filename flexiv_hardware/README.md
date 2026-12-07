@@ -31,9 +31,9 @@ selects between the non-real-time RDK modes and the real-time ones, which v2.x u
 
 | Interface | `true` | `false` (default) |
 | --------- | ------ | ----------------- |
-| Position  | `RT_JOINT_POSITION` / `RT_JOINT_IMPEDANCE`, `StreamJointPosition()` | `NRT_JOINT_POSITION` / `NRT_JOINT_IMPEDANCE`, `SendJointPosition()` |
+| Position  | `RT_JOINT_POSITION` / `RT_JOINT_IMPEDANCE`, `ExecuteRtCmd()` | `NRT_JOINT_POSITION` / `NRT_JOINT_IMPEDANCE`, `ExecuteNrtCmd()` |
 | Velocity  | same as position, commanded velocity as feed-forward | same as position |
-| Cartesian | `RT_CARTESIAN_MOTION_FORCE`, `StreamCartesianMotionForce()` | `NRT_CARTESIAN_MOTION_FORCE`, `SendCartesianMotionForce()` |
+| Cartesian | `RT_CARTESIAN_MOTION_FORCE`, `ExecuteRtCmd()` | `NRT_CARTESIAN_MOTION_FORCE`, `ExecuteNrtCmd()` |
 | Effort    | `RT_JOINT_TORQUE` | `RT_JOINT_TORQUE` |
 
 In a real-time mode the robot tracks each command directly, without its motion generator:

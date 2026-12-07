@@ -253,7 +253,7 @@ See [`flexiv_hardware/README.md`](flexiv_hardware/README.md#joint-impedance-conf
 
 ### Cartesian Motion-Force Control
 
-`cartesian_motion_force_controller` sends TCP pose, wrench and velocity targets to the robot's unified motion-force controller (RDK `StreamCartesianMotionForce()` in `RT_CARTESIAN_MOTION_FORCE` mode, or `SendCartesianMotionForce()` in `NRT_CARTESIAN_MOTION_FORCE` mode with `rdk_realtime_mode:=false`). Any Cartesian axes can be force-controlled while the rest stay motion-controlled.
+`cartesian_motion_force_controller` sends TCP pose, wrench and velocity targets to the robot's unified motion-force controller (RDK `ExecuteRtCmd()` in `RT_CARTESIAN_MOTION_FORCE` mode, or `ExecuteNrtCmd()` in `NRT_CARTESIAN_MOTION_FORCE` mode with `rdk_realtime_mode:=false`). Any Cartesian axes can be force-controlled while the rest stay motion-controlled.
 
 ```bash
 # Start the robot driver with the Cartesian motion-force controller

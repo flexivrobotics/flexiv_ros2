@@ -598,21 +598,23 @@ bool FlexivHardwareInterface::ResolveJointGroups()
     offset = 0;
     for (const auto& [group, group_dof] : active_groups_) {
         const auto begin = max_joint_vel_.begin() + static_cast<std::ptrdiff_t>(offset);
-        auto& pos_cmd = rt_joint_position_cmds_[group];
-        pos_cmd.q_d.assign(group_dof, 0.0);
-        pos_cmd.dq_d.assign(group_dof, 0.0);
-        pos_cmd.ddq_d.assign(group_dof, 0.0);
+        flexiv::rdk::RtJointPositionCmd rt_joint_position_cmd;
+        rt_joint_position_cmd.q_d.assign(group_dof, 0.0);
+        rt_joint_position_cmd.dq_d.assign(group_dof, 0.0);
+        rt_joint_position_cmd.ddq_d.assign(group_dof, 0.0);
+        rt_joint_position_cmds_[group] = std::move(rt_joint_position_cmd);
 
-        auto& torque_cmd = rt_joint_torque_cmds_[group];
-        torque_cmd.tau_d.assign(group_dof, 0.0);
-        torque_cmd.enable_gravity_comp = true;
-        torque_cmd.enable_soft_limits = true;
+        flexiv::rdk::RtJointTorqueCmd rt_joint_torque_cmd;
+        rt_joint_torque_cmd.tau_d.assign(group_dof, 0.0);
+        rt_joint_torque_cmd.enable_gravity_comp = true;
+        rt_joint_torque_cmd.enable_soft_limits = true;
+        rt_joint_torque_cmds_[group] = std::move(rt_joint_torque_cmd);
 
-        auto& nrt_cmd = nrt_joint_position_cmds_[group];
-        nrt_cmd.q_d.assign(group_dof, 0.0);
-        nrt_cmd.dq_d.assign(group_dof, 0.0);
-        nrt_cmd.dq_max.assign(begin, begin + static_cast<std::ptrdiff_t>(group_dof));
-        nrt_cmd.ddq_max.assign(group_dof, max_joint_acc_.front());
+        auto& nrt_joint_position_cmd = nrt_joint_position_cmds_[group];
+        nrt_joint_position_cmd.q_d.assign(group_dof, 0.0);
+        nrt_joint_position_cmd.dq_d.assign(group_dof, 0.0);
+        nrt_joint_position_cmd.dq_max.assign(begin, begin + static_cast<std::ptrdiff_t>(group_dof));
+        nrt_joint_position_cmd.ddq_max.assign(group_dof, max_joint_acc_.front());
         offset += group_dof;
     }
 
@@ -1494,13 +1496,14 @@ bool FlexivHardwareInterface::SendJointCommands(double dt)
         }
         size_t offset = 0;
         for (const auto& [group, group_dof] : active_groups_) {
-            auto& tau_d = rt_joint_torque_cmds_.at(group).tau_d;
+            auto& tau_d
+                = std::get<flexiv::rdk::RtJointTorqueCmd>(rt_joint_torque_cmds_.at(group)).tau_d;
             for (size_t k = 0; k < group_dof; ++k) {
                 tau_d[k] = hw_commands_joint_efforts_[rdk_to_ros_map_[offset + k]];
             }
             offset += group_dof;
         }
-        robot_->StreamJointTorque(rt_joint_torque_cmds_);
+        robot_->ExecuteRtCmd(rt_joint_torque_cmds_);
         return true;
     }
 
@@ -1565,40 +1568,42 @@ bool FlexivHardwareInterface::SendJointCommands(double dt)
     if (rdk_realtime_) {
         offset = 0;
         for (const auto& [group, group_dof] : active_groups_) {
-            auto& cmd = rt_joint_position_cmds_.at(group);
+            auto& rt_joint_position_cmd
+                = std::get<flexiv::rdk::RtJointPositionCmd>(rt_joint_position_cmds_.at(group));
             const auto begin = static_cast<std::ptrdiff_t>(offset);
-            std::copy_n(target_pos_.begin() + begin, group_dof, cmd.q_d.begin());
-            std::copy_n(target_vel_.begin() + begin, group_dof, cmd.dq_d.begin());
+            std::copy_n(target_pos_.begin() + begin, group_dof, rt_joint_position_cmd.q_d.begin());
+            std::copy_n(target_vel_.begin() + begin, group_dof, rt_joint_position_cmd.dq_d.begin());
             offset += group_dof;
         }
-        robot_->StreamJointPosition(rt_joint_position_cmds_);
+        robot_->ExecuteRtCmd(rt_joint_position_cmds_);
         return true;
     }
 
     // The non-real-time mode's motion generator holds a group that is sent nothing, so only the
     // groups with a fresh command are sent.
-    std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtJointPositionCmd> nrt_cmds;
+    std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtCmd> fresh_nrt_joint_position_cmds;
     offset = 0;
     for (size_t g = 0; g < active_groups_.size(); ++g) {
         const auto& [group, group_dof] = active_groups_[g];
         if (commanded[g]) {
-            auto& cmd = nrt_joint_position_cmds_.at(group);
+            auto& nrt_joint_position_cmd = nrt_joint_position_cmds_.at(group);
             const auto begin = static_cast<std::ptrdiff_t>(offset);
-            std::copy_n(target_pos_.begin() + begin, group_dof, cmd.q_d.begin());
-            std::copy_n(target_vel_.begin() + begin, group_dof, cmd.dq_d.begin());
-            nrt_cmds.emplace(group, cmd);
+            std::copy_n(target_pos_.begin() + begin, group_dof, nrt_joint_position_cmd.q_d.begin());
+            std::copy_n(
+                target_vel_.begin() + begin, group_dof, nrt_joint_position_cmd.dq_d.begin());
+            fresh_nrt_joint_position_cmds.emplace(group, nrt_joint_position_cmd);
         }
         offset += group_dof;
     }
-    if (!nrt_cmds.empty()) {
-        robot_->SendJointPosition(nrt_cmds);
+    if (!fresh_nrt_joint_position_cmds.empty()) {
+        robot_->ExecuteNrtCmd(fresh_nrt_joint_position_cmds);
     }
     return false;
 }
 
 bool FlexivHardwareInterface::SendCartesianCommands()
 {
-    std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtCartesianCmd> nrt_cmds;
+    std::map<flexiv::rdk::JointGroup, flexiv::rdk::NrtCmd> fresh_nrt_cartesian_cmds;
     for (size_t arm = 0; arm < arm_groups_.size(); ++arm) {
         const auto group = active_groups_[arm_groups_[arm]].first;
         const bool finite = all_finite(hw_commands_cartesian_pose_[arm])
@@ -1606,36 +1611,37 @@ bool FlexivHardwareInterface::SendCartesianCommands()
                             && all_finite(hw_commands_cartesian_velocity_[arm]);
         if (rdk_realtime_) {
             // A real-time mode needs a command every cycle, so hold the last pose without force
-            auto& cmd = rt_cartesian_cmds_.at(group);
+            auto& rt_cartesian_cmd
+                = std::get<flexiv::rdk::RtCartesianCmd>(rt_cartesian_cmds_.at(group));
             if (finite) {
                 last_cartesian_target_[arm] = hw_commands_cartesian_pose_[arm];
-                cmd.pose_d = hw_commands_cartesian_pose_[arm];
-                cmd.wrench_d = hw_commands_cartesian_wrench_[arm];
-                cmd.twist_d = hw_commands_cartesian_velocity_[arm];
+                rt_cartesian_cmd.pose_d = hw_commands_cartesian_pose_[arm];
+                rt_cartesian_cmd.wrench_d = hw_commands_cartesian_wrench_[arm];
+                rt_cartesian_cmd.twist_d = hw_commands_cartesian_velocity_[arm];
             } else {
-                cmd.pose_d = last_cartesian_target_[arm];
-                cmd.wrench_d.fill(0.0);
-                cmd.twist_d.fill(0.0);
+                rt_cartesian_cmd.pose_d = last_cartesian_target_[arm];
+                rt_cartesian_cmd.wrench_d.fill(0.0);
+                rt_cartesian_cmd.twist_d.fill(0.0);
             }
         } else if (finite) {
-            auto& cmd = nrt_cartesian_cmds_.at(group);
-            cmd.pose_d = hw_commands_cartesian_pose_[arm];
-            cmd.wrench_d = hw_commands_cartesian_wrench_[arm];
-            cmd.twist_d = hw_commands_cartesian_velocity_[arm];
-            cmd.max_linear_vel = cartesian_max_linear_vel_[arm].load();
-            cmd.max_angular_vel = cartesian_max_angular_vel_[arm].load();
-            cmd.max_linear_acc = cartesian_max_linear_acc_[arm].load();
-            cmd.max_angular_acc = cartesian_max_angular_acc_[arm].load();
-            nrt_cmds.emplace(group, cmd);
+            auto& nrt_cartesian_cmd = nrt_cartesian_cmds_.at(group);
+            nrt_cartesian_cmd.pose_d = hw_commands_cartesian_pose_[arm];
+            nrt_cartesian_cmd.wrench_d = hw_commands_cartesian_wrench_[arm];
+            nrt_cartesian_cmd.twist_d = hw_commands_cartesian_velocity_[arm];
+            nrt_cartesian_cmd.max_linear_vel = cartesian_max_linear_vel_[arm].load();
+            nrt_cartesian_cmd.max_angular_vel = cartesian_max_angular_vel_[arm].load();
+            nrt_cartesian_cmd.max_linear_acc = cartesian_max_linear_acc_[arm].load();
+            nrt_cartesian_cmd.max_angular_acc = cartesian_max_angular_acc_[arm].load();
+            fresh_nrt_cartesian_cmds.emplace(group, nrt_cartesian_cmd);
         }
     }
 
     if (rdk_realtime_) {
-        robot_->StreamCartesianMotionForce(rt_cartesian_cmds_);
+        robot_->ExecuteRtCmd(rt_cartesian_cmds_);
         return true;
     }
-    if (!nrt_cmds.empty()) {
-        robot_->SendCartesianMotionForce(nrt_cmds);
+    if (!fresh_nrt_cartesian_cmds.empty()) {
+        robot_->ExecuteNrtCmd(fresh_nrt_cartesian_cmds);
     }
     return false;
 }
