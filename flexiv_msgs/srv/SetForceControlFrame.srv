@@ -1,0 +1,26 @@
+# Set the reference frame of force control in the Cartesian motion-force control mode. Motion
+# control always uses the world frame. For a dual-arm robot, each array holds the left arm's (ARM_1) values
+# first.
+#
+# An invalid request is rejected as a whole and nothing changes.
+
+# Values of rdk::CoordType. WORLD and TCP_ONLINE keep the values of the former WORLD and TCP.
+uint8 WORLD=0
+uint8 TCP_ONLINE=1
+uint8 TCP_START=2
+
+# Root coordinate of t_in_root, 1 per arm. WORLD stays fixed in the world frame, TCP_ONLINE rotates
+# with the TCP, and TCP_START is the TCP frame at the moment of the call, then fixed in the world
+# frame. Only accepted while force control is disabled on every axis, i.e. before
+# set_force_control_axis. Reset to TCP_ONLINE on every start of the Cartesian motion-force
+# controller.
+uint8[] root_coord
+
+# Transformation from the root coordinate to the force control frame [x, y, z, qw, qx, qy, qz], 7
+# per arm. Empty means identity. [m]:[]
+float64[] t_in_root
+---
+bool success
+
+# Operator-facing explanation of the outcome
+string message

@@ -47,13 +47,13 @@ jobs:
       - name: Build and install flexiv_rdk
         shell: bash
         run: |
-          git clone --branch v2.1 --depth 1 https://github.com/flexivrobotics/flexiv_rdk.git
+          git clone --branch v2.2 --depth 1 https://github.com/flexivrobotics/flexiv_rdk.git
           cd flexiv_rdk/thirdparty
-          bash build_and_install_dependencies.sh "${RDK_INSTALL_PREFIX}"
+          bash build_and_install_dependencies.sh "${RDK_INSTALL_PREFIX}" $(nproc)
           cd ..
           mkdir -p build && cd build
           cmake .. -DCMAKE_INSTALL_PREFIX="${RDK_INSTALL_PREFIX}"
-          make install
+          cmake --build . --target install --config Release -j $(nproc)
       - name: Verify flexiv_rdk install
         shell: bash
         run: |
@@ -67,7 +67,9 @@ jobs:
           target-ros2-distro: ${{ env.ROS_DISTRO }}
           vcs-repo-file-url: ${{ github.workspace }}/flexiv.jazzy.repos
           package-name: |
+            cartesian_motion_force_controller
             flexiv_bringup
+            flexiv_calibration
             flexiv_gripper
             flexiv_hardware
             flexiv_moveit_config

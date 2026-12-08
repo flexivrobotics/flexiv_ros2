@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!--
+    Dual-arm ros2_control for Flexiv dual-arm products (Enlight-LL, MICO-*).
+
+    A dual-arm robot is ONE RDK connection that reports two joint groups (ARM_1, ARM_2). It is
+    therefore driven by the SAME unified plugin (flexiv_hardware/FlexivHardwareInterface) as the
+    single-arm case, with a single robot_sn plus prefix_left/prefix_right so the hardware interface
+    can map ARM_1 -> left arm joints and ARM_2 -> right arm joints.
+  -->
+  <xacro:macro name="flexiv_dual_ros2_control"
+    params="
+    prefix_left
+    prefix_right
+    robot_sn
+    rdk_control_mode:='joint_position'
+    rdk_realtime_mode:=false
+    withhold_on_timeliness_failure:=false
+    max_joint_acceleration:=5.0
+    use_fake_hardware:=false
+    fake_sensor_commands:=false
+    initial_positions_file_left
+    initial_positions_file_right
+    num_gpio_ports:=24
+    ">
+
+    <xacro:include filename="$(find flexiv_description)/urdf/common/flexiv_common.xacro" />
+    <!-- Same omit-separator rule as the arm prefixes, so these names match the ones
+         the model files generate even when robot_sn is empty. -->
+    <xacro:compute_arm_prefix robot_sn="${robot_sn}" />
+    <xacro:property name="sn_prefix" value="${computed_arm_prefix}" lazy_eval="false" />
+
+    <xacro:property name="initial_positions_left"
+      value="${xacro.load_yaml(initial_positions_file_left)['initial_positions']}" />
+    <xacro:property name="initial_positions_right"
+      value="${xacro.load_yaml(initial_positions_file_right)['initial_positions']}" />
+
+    <ros2_control name="FlexivHardwareInterface" type="system">
+      <hardware>
+        <xacro:if value="${use_fake_hardware}">
+          <plugin>mock_components/GenericSystem</plugin>
+          <param name="mock_sensor_commands">${fake_sensor_commands}</param>
+          <param name="state_following_offset">0.0</param>
+        </xacro:if>
+        <xacro:unless value="${use_fake_hardware}">
+          <plugin>flexiv_hardware/FlexivHardwareInterface</plugin>
+          <param name="robot_sn">${robot_sn}</param>
+          <param name="prefix_left">${prefix_left}</param>
+          <param name="prefix_right">${prefix_right}</param>
+          <param name="rdk_control_mode">${rdk_control_mode}</param>
+          <param name="rdk_realtime_mode">${rdk_realtime_mode}</param>
+          <param name="withhold_on_timeliness_failure">${withhold_on_timeliness_failure}</param>
+          <param name="max_joint_acceleration">${max_joint_acceleration}</param>
+        </xacro:unless>
+      </hardware>
+
+      <!-- Per-arm joint loop: emits joint1..joint7 for one arm prefix. -->
+      <xacro:macro name="dual_arm_joints" params="arm_prefix initial_positions idx:=1">
+        <joint name="${arm_prefix}joint${idx}">
+          <command_interface name="position" />
+          <command_interface name="velocity" />
+          <command_interface name="effort" />
+          <state_interface name="position">
+            <param name="initial_value">${initial_positions['joint' + str(idx)]}</param>
+          </state_interface>
+          <state_interface name="velocity" />
+          <state_interface name="effort" />
+        </joint>
+        <xacro:if value="${idx &lt; 7}">
+          <xacro:dual_arm_joints arm_prefix="${arm_prefix}" initial_positions="${initial_positions}"
+            idx="${idx+1}" />
+        </xacro:if>
+      </xacro:macro>
+
+      <xacro:dual_arm_joints arm_prefix="${prefix_left}" initial_positions="${initial_positions_left}" />
+      <xacro:dual_arm_joints arm_prefix="${prefix_right}" initial_positions="${initial_positions_right}" />
+
+      <!-- Single GPIO block for the whole robot. The unified hardware interface names GPIO
+           interfaces "<robot_sn>_gpio" (or "gpio" when robot_sn is empty) regardless of
+           arm count. -->
+      <!-- Digital IO ports, matching flexiv::rdk::kIOPorts: 16 on the control box, then the
+           M8 connector of each wrist (2 ports per wrist), then the pogo pin connector of each
+           wrist (2 ports per wrist). -->
+      <xacro:macro name="loop_gpio" params="idx">
+        <command_interface name="digital_output_${idx}" />
+        <state_interface name="digital_input_${idx}" />
+        <xacro:if value="${idx &lt; num_gpio_ports - 1}">
+          <xacro:loop_gpio idx="${idx+1}" />
+        </xacro:if>
+      </xacro:macro>
+
+      <gpio name="${sn_prefix}gpio">
+        <xacro:loop_gpio idx="0" />
+      </gpio>
+
+
+      <!-- The TCP belongs to the arm, so it is named like the joints. -->
+      <xacro:flexiv_cartesian_gpio name="${prefix_left}tcp" />
+      <xacro:flexiv_cartesian_gpio name="${prefix_right}tcp" />
+    </ros2_control>
+  </xacro:macro>
+</robot>

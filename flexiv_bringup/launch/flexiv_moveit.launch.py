@@ -54,15 +54,26 @@ def launch_setup(context):
     robot_sn = LaunchConfiguration("robot_sn")
     robot_sn_str = robot_sn.perform(context)
     robot_type_str = robot_type.perform(context)
-    dual_arm_robot_types = ["Enlight-LL", "MICO-Core", "MICO-Plus", "MICO-Ultra"]
-    pan_tilt_robot_types = ["MICO-Plus", "MICO-Ultra"]
+    dual_arm_robot_types = [
+        "Enlight-LL",
+        "MICO-Core",
+        "MICO-Plus",
+        "MICO-Ultra-D",
+        "MICO-Ultra-O",
+    ]
+    pan_tilt_robot_types = ["MICO-Plus", "MICO-Ultra-D", "MICO-Ultra-O"]
     is_dual = robot_type_str in dual_arm_robot_types
     rdk_control_mode = LaunchConfiguration("rdk_control_mode")
+    rdk_realtime_mode = LaunchConfiguration("rdk_realtime_mode")
+    withhold_on_timeliness_failure = LaunchConfiguration(
+        "withhold_on_timeliness_failure"
+    )
     start_rviz = LaunchConfiguration("start_rviz")
     load_gripper = LaunchConfiguration("load_gripper")
-    gripper_name = LaunchConfiguration("gripper_name")
-    gripper_name_left = LaunchConfiguration("gripper_name_left")
-    gripper_name_right = LaunchConfiguration("gripper_name_right")
+    gripper_type = LaunchConfiguration("gripper_type")
+    device_name = LaunchConfiguration("device_name")
+    device_name_left = LaunchConfiguration("device_name_left")
+    device_name_right = LaunchConfiguration("device_name_right")
     robot_controller = LaunchConfiguration("robot_controller")
     rdk_install_prefix = LaunchConfiguration("rdk_install_prefix")
     load_mounted_ft_sensor = LaunchConfiguration("load_mounted_ft_sensor")
@@ -70,6 +81,15 @@ def launch_setup(context):
     fake_sensor_commands = LaunchConfiguration("fake_sensor_commands")
     warehouse_sqlite_path = LaunchConfiguration("warehouse_sqlite_path")
     start_servo = LaunchConfiguration("start_servo")
+    kinematics_params_file = LaunchConfiguration("kinematics_params_file").perform(
+        context
+    )
+    # Passing an empty path through would reach xacro.load_yaml('') and abort.
+    kinematics_xacro_arg = (
+        f" kinematics_parameters_file:={kinematics_params_file}"
+        if kinematics_params_file
+        else ""
+    )
     gripper_ready_gate_condition = PythonExpression(
         [
             "'",
@@ -82,7 +102,7 @@ def launch_setup(context):
 
     # Get URDF via xacro
     flexiv_urdf_xacro = PathJoinSubstitution(
-        [FindPackageShare("flexiv_description"), "urdf", "flexiv.urdf.xacro"]
+        [FindPackageShare("flexiv_hardware"), "urdf", "flexiv.urdf.xacro"]
     )
 
     # Get URDF via xacro
@@ -103,11 +123,17 @@ def launch_setup(context):
                 "rdk_control_mode:=",
                 rdk_control_mode,
                 " ",
+                "rdk_realtime_mode:=",
+                rdk_realtime_mode,
+                " ",
+                "withhold_on_timeliness_failure:=",
+                withhold_on_timeliness_failure,
+                " ",
                 "load_gripper:=",
                 load_gripper,
                 " ",
-                "gripper_name:=",
-                gripper_name,
+                "gripper_type:=",
+                gripper_type,
                 " ",
                 "load_mounted_ft_sensor:=",
                 load_mounted_ft_sensor,
@@ -117,6 +143,7 @@ def launch_setup(context):
                 " ",
                 "fake_sensor_commands:=",
                 fake_sensor_commands,
+                kinematics_xacro_arg,
             ]
         ),
         value_type=str,
@@ -144,6 +171,9 @@ def launch_setup(context):
                 "load_gripper:=",
                 load_gripper,
                 " ",
+                "gripper_type:=",
+                gripper_type,
+                " ",
                 "load_mounted_ft_sensor:=",
                 load_mounted_ft_sensor,
             ]
@@ -165,28 +195,16 @@ def launch_setup(context):
         "robot_description_kinematics": robot_description_kinematics_yaml
     }
 
-    # Planning Configuration
-    ompl_planning_pipeline_config = {
-        "move_group": {
-            "planning_plugins": ["ompl_interface/OMPLPlanner"],
-            "request_adapters": [
-                "default_planning_request_adapters/ResolveConstraintFrames",
-                "default_planning_request_adapters/ValidateWorkspaceBounds",
-                "default_planning_request_adapters/CheckStartStateBounds",
-                "default_planning_request_adapters/CheckStartStateCollision",
-            ],
-            "response_adapters": [
-                "default_planning_response_adapters/AddTimeOptimalParameterization",
-                "default_planning_response_adapters/ValidateSolution",
-                "default_planning_response_adapters/DisplayMotionPath",
-            ],
-            "start_state_max_bounds_error": 0.1,
-        }
+    # Planning Configuration. The planner configs are MoveIt's defaults, as
+    # MoveItConfigsBuilder adds them.
+    planning_pipelines = {
+        "planning_pipelines": ["ompl"],
+        "default_planning_pipeline": "ompl",
+        "ompl": {
+            **load_yaml("flexiv_moveit_config", "config/ompl_planning.yaml"),
+            **load_yaml("moveit_configs_utils", "default_configs/ompl_defaults.yaml"),
+        },
     }
-    ompl_planning_yaml = load_yaml(
-        "flexiv_moveit_config", "config/ompl_planning.yaml", replacements
-    )
-    ompl_planning_pipeline_config["move_group"].update(ompl_planning_yaml)
 
     # Trajectory Execution Configuration.
     if robot_type_str in pan_tilt_robot_types:
@@ -195,21 +213,9 @@ def launch_setup(context):
         moveit_controllers_file = "config/moveit_controllers_dual.yaml"
     else:
         moveit_controllers_file = "config/moveit_controllers.yaml"
-    moveit_simple_controllers_yaml = load_yaml(
+    moveit_controllers = load_yaml(
         "flexiv_moveit_config", moveit_controllers_file, replacements
     )
-
-    moveit_controllers = {
-        "moveit_simple_controller_manager": moveit_simple_controllers_yaml,
-        "moveit_controller_manager": "moveit_simple_controller_manager/MoveItSimpleControllerManager",
-    }
-
-    trajectory_execution = {
-        "moveit_manage_controllers": False,
-        "trajectory_execution.allowed_execution_duration_scaling": 1.2,
-        "trajectory_execution.allowed_goal_duration_margin": 0.5,
-        "trajectory_execution.allowed_start_tolerance": 0.01,
-    }
 
     planning_scene_monitor_parameters = {
         "publish_planning_scene": True,
@@ -240,8 +246,7 @@ def launch_setup(context):
             publish_robot_description_semantic,
             robot_description_kinematics,
             joint_limits_yaml,
-            ompl_planning_pipeline_config,
-            trajectory_execution,
+            planning_pipelines,
             moveit_controllers,
             planning_scene_monitor_parameters,
             warehouse_ros_config,
@@ -262,7 +267,7 @@ def launch_setup(context):
         parameters=[
             robot_description,
             robot_description_semantic,
-            ompl_planning_pipeline_config,
+            planning_pipelines,
             robot_description_kinematics,
             joint_limits_yaml,
             warehouse_ros_config,
@@ -290,6 +295,30 @@ def launch_setup(context):
         [FindPackageShare("flexiv_bringup"), "config", controllers_file]
     )
 
+    # Each arm is a separate RDK joint group, so a dual-arm robot runs one trajectory
+    # controller per arm (plus one for the MICO-Plus / MICO-Ultra torso), each accepting
+    # and preempting goals independently.
+    if robot_type_str in pan_tilt_robot_types:
+        default_robot_controllers = [
+            "left_flexiv_arm_controller",
+            "right_flexiv_arm_controller",
+            "flexiv_torso_controller",
+        ]
+    elif is_dual:
+        default_robot_controllers = [
+            "left_flexiv_arm_controller",
+            "right_flexiv_arm_controller",
+        ]
+    else:
+        default_robot_controllers = ["flexiv_arm_controller"]
+
+    robot_controller_str = robot_controller.perform(context)
+    robot_controller_names = (
+        [name.strip() for name in robot_controller_str.split(",") if name.strip()]
+        if robot_controller_str
+        else default_robot_controllers
+    )
+
     # Run controller manager
     ros2_control_node = Node(
         package="controller_manager",
@@ -297,10 +326,7 @@ def launch_setup(context):
         parameters=[
             robot_description,
             ParameterFile(robot_controllers, allow_substs=True),
-            {"robot_sn": robot_sn},
-            {"rdk_control_mode": rdk_control_mode},
         ],
-        remappings=[("joint_states", "flexiv_arm/joint_states")],
         output="both",
     )
 
@@ -326,7 +352,10 @@ def launch_setup(context):
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=[robot_controller, "--controller-manager", "/controller_manager"],
+        arguments=[
+            *robot_controller_names,
+            *(["--activate-as-group"] if len(robot_controller_names) > 1 else []),
+        ],
     )
 
     # Run joint state broadcaster
@@ -335,8 +364,8 @@ def launch_setup(context):
         executable="spawner",
         arguments=[
             "joint_state_broadcaster",
-            "--controller-manager",
-            "/controller_manager",
+            "--controller-ros-args",
+            "-r joint_states:=flexiv_arm/joint_states",
         ],
     )
 
@@ -366,22 +395,19 @@ def launch_setup(context):
                 package="controller_manager",
                 executable="spawner",
                 arguments=["flexiv_robot_states_broadcaster"],
-                parameters=[{"robot_sn": robot_sn}],
                 condition=UnlessCondition(use_fake_hardware),
             )
         )
 
     # ---- Gripper launch + readiness gating (mirrors flexiv.launch.py) ----
     # Grippers run only on real hardware (gripper_ready_gate_condition). Single-arm robots run one
-    # gripper node; dual-arm robots run one per arm group (ARM_1 = left, ARM_2 = right), each a lite
-    # RDK instance sharing the driver's connection.
+    # gripper node; dual-arm robots run one per arm group (ARM_1 = left, ARM_2 = right).
     def gripper_launch(node_name, name, joint_group=None, gripper_joint_names=None):
         args = {
             "gripper_node_name": node_name,
             "robot_sn": robot_sn,
-            "gripper_name": name,
+            "device_name": name,
             "use_fake_hardware": use_fake_hardware,
-            "use_lite_rdk": "true",
             "rdk_install_prefix": rdk_install_prefix,
         }
         if joint_group is not None:
@@ -423,13 +449,13 @@ def launch_setup(context):
     if is_dual:
         load_gripper_launch_left = gripper_launch(
             "left_flexiv_gripper_node",
-            gripper_name_left,
+            device_name_left,
             "ARM_1",
             gripper_joint_names=["[left_", robot_sn, "_finger_width_joint]"],
         )
         load_gripper_launch_right = gripper_launch(
             "right_flexiv_gripper_node",
-            gripper_name_right,
+            device_name_right,
             "ARM_2",
             gripper_joint_names=["[right_", robot_sn, "_finger_width_joint]"],
         )
@@ -478,7 +504,7 @@ def launch_setup(context):
     else:
         load_gripper_launch = gripper_launch(
             "flexiv_gripper_node",
-            gripper_name,
+            device_name,
             gripper_joint_names=["[", robot_sn, "_finger_width_joint]"],
         )
         gripper_ready_waiter = gripper_ready_waiter_node(
@@ -512,12 +538,13 @@ def launch_setup(context):
     servo_node = Node(
         package="moveit_servo",
         condition=IfCondition(start_servo),
-        executable="servo_node_main",
+        executable="servo_node",
         parameters=[
             servo_params,
             robot_description,
             robot_description_semantic,
             robot_description_kinematics,
+            joint_limits_yaml,
         ],
         output="screen",
     )
@@ -526,8 +553,7 @@ def launch_setup(context):
     gpio_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["gpio_controller", "--controller-manager", "/controller_manager"],
-        parameters=[{"robot_sn": robot_sn}],
+        arguments=["gpio_controller"],
         condition=UnlessCondition(use_fake_hardware),
     )
 
@@ -562,11 +588,13 @@ def launch_setup(context):
     # MICO-Ultra mobile base alert
     mico_ultra_alert = LogInfo(
         msg=(
-            "MICO-Ultra mobile base is NOT supported in ros2_control (v2.1). "
+            "MICO-Ultra mobile base is NOT supported in ros2_control. "
             "The arms and pan-tilt torso are controllable; the mobile base is not "
             "driven by this stack."
         ),
-        condition=IfCondition(PythonExpression(["'", robot_type, "' == 'MICO-Ultra'"])),
+        condition=IfCondition(
+            PythonExpression(["'", robot_type, "' in ('MICO-Ultra-D', 'MICO-Ultra-O')"])
+        ),
     )
 
     nodes = [
@@ -596,13 +624,14 @@ def generate_launch_description():
         "Enlight-LL",
         "MICO-Core",
         "MICO-Plus",
-        "MICO-Ultra",
+        "MICO-Ultra-D",
+        "MICO-Ultra-O",
     ]
 
     declared_arguments.append(
         DeclareLaunchArgument(
             "robot_type",
-            description="Type of the Flexiv robot. Single-arm: Enlight-L. Dual-arm: Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra.",
+            description="Type of the Flexiv robot. Single-arm: Enlight-L. Dual-arm: Enlight-LL, MICO-Core, MICO-Plus, MICO-Ultra-D, MICO-Ultra-O.",
             default_value="Enlight-L",
             choices=robot_types,
         )
@@ -626,6 +655,24 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "rdk_realtime_mode",
+            default_value="false",
+            description="Use the real-time RDK modes for the joint position, velocity and Cartesian interfaces, streamed at the controller manager rate. Requires a low-latency host. false (default) selects the non-real-time modes, where the robot's motion generator smooths the commands within the joint and Cartesian motion limits. Options: true, false",
+            choices=["true", "false"],
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "withhold_on_timeliness_failure",
+            default_value="false",
+            description="With rdk_realtime_mode, withhold motion until the controllers are restarted once real-time commands arrive late too often. Enable on a real-time capable host (PREEMPT_RT kernel, real-time priority). false only warns and keeps streaming, as the RDK does. Options: true, false",
+            choices=["true", "false"],
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             "start_rviz",
             default_value="true",
             description="Start RViz automatically with the launch file",
@@ -636,13 +683,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "load_gripper",
             default_value="false",
-            description="Flag to load the Flexiv Grav gripper as the end-effector of the robot.",
+            description="Flag to load the gripper selected by gripper_type as the end-effector of the robot.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            "gripper_name",
+            "gripper_type",
+            default_value="Grav",
+            description="Type of the gripper model, see flexiv_description/config/gripper_types.yaml. Both arms of a dual-arm robot use the same type.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "device_name",
             default_value="Flexiv-GN01",
             description="Full name of the gripper to be controlled, can be found in Flexiv Elements -> Settings -> Device. For single-arm robots and as the default for both arms of a dual-arm robot.",
         )
@@ -650,25 +705,39 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            "gripper_name_left",
-            default_value=LaunchConfiguration("gripper_name"),
-            description="Gripper device name for the LEFT arm (ARM_1) of a dual-arm robot. Defaults to 'gripper_name'.",
+            "device_name_left",
+            default_value=LaunchConfiguration("device_name"),
+            description="Gripper device name for the LEFT arm (ARM_1) of a dual-arm robot. Defaults to 'device_name'.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            "gripper_name_right",
-            default_value=LaunchConfiguration("gripper_name"),
-            description="Gripper device name for the RIGHT arm (ARM_2) of a dual-arm robot. Defaults to 'gripper_name'.",
+            "device_name_right",
+            default_value=LaunchConfiguration("device_name"),
+            description="Gripper device name for the RIGHT arm (ARM_2) of a dual-arm robot. Defaults to 'device_name'.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "kinematics_params_file",
+            default_value="",
+            description="Kinematics YAML file holding this robot's measured parameters, as generated by flexiv_calibration. Defaults to flexiv_description/config/[robot_type]/default_kinematics.yaml. One file describes the whole robot, including both arms of a dual-arm model.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
             "robot_controller",
-            default_value="flexiv_arm_controller",
-            description="Robot controller to start. Available: flexiv_arm_controller",
+            default_value="",
+            description="Robot controller(s) to start, comma-separated, overriding the "
+            "default set for the robot type. Defaults to 'flexiv_arm_controller' for a "
+            "single-arm robot, and to 'left_flexiv_arm_controller,"
+            "right_flexiv_arm_controller' for a dual-arm robot (plus "
+            "'flexiv_torso_controller' on MICO-Plus / MICO-Ultra). Use "
+            "'cartesian_motion_force_controller' for Cartesian motion-force control, "
+            "which commands every arm of the robot.",
         )
     )
 
