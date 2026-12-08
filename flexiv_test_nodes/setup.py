@@ -22,13 +22,11 @@ setup(
     keywords=["ROS"],
     classifiers=[
         "Intended Audience :: Developers",
-        "License :: OSI Approved :: Apache Software License",
         "Programming Language :: Python",
         "Topic :: Software Development",
     ],
     description="Demo nodes for testing flexiv_ros2.",
-    long_description="""\
-Demo nodes for testing flexiv_ros2.""",
+    long_description="Demo nodes for testing flexiv_ros2.",
     license="Apache-2.0",
     extras_require={"test": ["pytest"]},
     entry_points={

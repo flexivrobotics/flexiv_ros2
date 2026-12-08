@@ -102,7 +102,7 @@ void RecoveryNode::RefreshRecentEvents()
         const auto event_log = robot_.event_log();
         // Only the tail matters, and only the entries that explain a fault.
         for (auto it = event_log.rbegin();
-             it != event_log.rend() && events.size() < kMaxRecentEvents; ++it) {
+            it != event_log.rend() && events.size() < kMaxRecentEvents; ++it) {
             if (it->level != flexiv::rdk::RobotEvent::ERROR
                 && it->level != flexiv::rdk::RobotEvent::CRITICAL) {
                 continue;

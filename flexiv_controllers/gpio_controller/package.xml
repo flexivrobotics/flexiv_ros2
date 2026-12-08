@@ -10,6 +10,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>builtin_interfaces</depend>
   <depend>controller_interface</depend>
   <depend>flexiv_msgs</depend>
   <depend>generate_parameter_library</depend>
@@ -17,8 +18,8 @@
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>
+  <depend>rcutils</depend>
   <depend>realtime_tools</depend>
-  <depend>flexiv_rdk</depend>
 
   <export>
     <build_type>ament_cmake</build_type>

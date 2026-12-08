@@ -62,6 +62,7 @@ protected:
         flexiv_robot_states_publisher_;
     using StatePublisher = realtime_tools::RealtimePublisher<flexiv_msgs::msg::RobotStates>;
     std::shared_ptr<StatePublisher> realtime_flexiv_robot_states_publisher_;
+    flexiv_msgs::msg::RobotStates robot_states_msg_;
 
     using PoseStampedPublisher = rclcpp::Publisher<geometry_msgs::msg::PoseStamped>;
     std::shared_ptr<PoseStampedPublisher> tcp_pose_publisher_;
@@ -79,6 +80,7 @@ protected:
     using TfPublisher = realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>;
     std::shared_ptr<rclcpp::Publisher<tf2_msgs::msg::TFMessage>> tf_publisher_;
     std::shared_ptr<TfPublisher> realtime_tf_publisher_;
+    tf2_msgs::msg::TFMessage tf_msg_;
 };
 
 } /* namespace flexiv_robot_states_broadcaster */

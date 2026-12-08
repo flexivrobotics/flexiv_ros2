@@ -11,7 +11,7 @@
 #include <memory>
 #include <string>
 
-#include "tf2/LinearMath/Transform.h"
+#include "tf2/LinearMath/Transform.hpp"
 
 namespace flexiv_robot_states_broadcaster {
 
@@ -64,8 +64,7 @@ CallbackReturn FlexivRobotStatesBroadcaster::on_configure(
     }
 
     if (!flexiv_robot_states_) {
-        flexiv_robot_states_ = std::make_unique<semantic_components::FlexivRobotStates>(
-            semantic_components::FlexivRobotStates(robot_sn));
+        flexiv_robot_states_ = std::make_unique<semantic_components::FlexivRobotStates>(robot_sn);
     }
 
     // Replace "-" with "_" in robot_sn to match the topic name
@@ -90,10 +89,9 @@ CallbackReturn FlexivRobotStatesBroadcaster::on_configure(
         tf_publisher_ = get_node()->create_publisher<tf2_msgs::msg::TFMessage>(
             kTfTopic, rclcpp::SystemDefaultsQoS());
         realtime_tf_publisher_ = std::make_shared<TfPublisher>(tf_publisher_);
-        auto& tf_msg = realtime_tf_publisher_->msg_;
-        tf_msg.transforms.resize(1);
-        tf_msg.transforms[0].header.frame_id = params_.robot_sn + "_flange";
-        tf_msg.transforms[0].child_frame_id = params_.robot_sn + "_tcp";
+        tf_msg_.transforms.resize(1);
+        tf_msg_.transforms[0].header.frame_id = params_.robot_sn + "_flange";
+        tf_msg_.transforms[0].child_frame_id = params_.robot_sn + "_tcp";
     } else {
         tf_publisher_.reset();
         realtime_tf_publisher_.reset();
@@ -106,8 +104,7 @@ CallbackReturn FlexivRobotStatesBroadcaster::on_configure(
         realtime_flexiv_robot_states_publisher_
             = std::make_unique<StatePublisher>(flexiv_robot_states_publisher_);
         // Initialize the robot states message
-        flexiv_robot_states_->init_robot_states_message(
-            realtime_flexiv_robot_states_publisher_->msg_);
+        flexiv_robot_states_->init_robot_states_message(robot_states_msg_);
     } catch (const std::exception& e) {
         fprintf(stderr, "Exception thrown during publisher creation with message: %s \n", e.what());
         return CallbackReturn::ERROR;
@@ -120,60 +117,60 @@ CallbackReturn FlexivRobotStatesBroadcaster::on_configure(
 controller_interface::return_type FlexivRobotStatesBroadcaster::update(
     const rclcpp::Time& time, const rclcpp::Duration& /*period*/)
 {
-    if (realtime_flexiv_robot_states_publisher_
-        && realtime_flexiv_robot_states_publisher_->trylock()) {
-        realtime_flexiv_robot_states_publisher_->msg_.header.stamp = time;
+    if (!realtime_flexiv_robot_states_publisher_) {
+        return controller_interface::return_type::OK;
+    }
 
-        if (!flexiv_robot_states_->get_values_as_message(
-                realtime_flexiv_robot_states_publisher_->msg_)) {
-            RCLCPP_ERROR(get_node()->get_logger(),
-                "Failed to get flexiv robot states via flexiv robot states interface.");
-            realtime_flexiv_robot_states_publisher_->unlock();
-            return controller_interface::return_type::ERROR;
-        }
+    robot_states_msg_.header.stamp = time;
+    if (!flexiv_robot_states_->get_values_as_message(robot_states_msg_)) {
+        RCLCPP_ERROR(get_node()->get_logger(),
+            "Failed to get flexiv robot states via flexiv robot states interface.");
+        return controller_interface::return_type::ERROR;
+    }
 
-        realtime_flexiv_robot_states_publisher_->unlockAndPublish();
+    // Skip this cycle's publishing, as the realtime publisher's lock was busy
+    if (!realtime_flexiv_robot_states_publisher_->try_publish(robot_states_msg_)) {
+        return controller_interface::return_type::OK;
+    }
 
-        const auto& flexiv_robot_states_msg = realtime_flexiv_robot_states_publisher_->msg_;
-        tcp_pose_publisher_->publish(flexiv_robot_states_msg.tcp_pose);
-        tcp_twist_publisher_->publish(flexiv_robot_states_msg.tcp_twist);
-        flange_pose_publisher_->publish(flexiv_robot_states_msg.flange_pose);
-        raw_ft_sensor_publisher_->publish(flexiv_robot_states_msg.raw_ft_sensor);
-        tcp_wrench_local_publisher_->publish(flexiv_robot_states_msg.tcp_wrench_local);
-        tcp_wrench_publisher_->publish(flexiv_robot_states_msg.tcp_wrench);
+    const auto& flexiv_robot_states_msg = robot_states_msg_;
+    tcp_pose_publisher_->publish(flexiv_robot_states_msg.tcp_pose);
+    tcp_twist_publisher_->publish(flexiv_robot_states_msg.tcp_twist);
+    flange_pose_publisher_->publish(flexiv_robot_states_msg.flange_pose);
+    raw_ft_sensor_publisher_->publish(flexiv_robot_states_msg.raw_ft_sensor);
+    tcp_wrench_local_publisher_->publish(flexiv_robot_states_msg.tcp_wrench_local);
+    tcp_wrench_publisher_->publish(flexiv_robot_states_msg.tcp_wrench);
 
-        // TCP in flange frame, from both poses in world frame. The robot's world frame need not
-        // match the URDF's, since only the relative transform is published.
-        // A zero or non-finite quaternion, as before the first robot states arrive, has no
-        // rotation to publish
-        const auto valid_quaternion = [](const geometry_msgs::msg::Quaternion& q) {
-            const double norm_sq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
-            return std::isfinite(norm_sq) && norm_sq > 1e-12;
+    // TCP in flange frame, from both poses in world frame. The robot's world frame need not
+    // match the URDF's, since only the relative transform is published.
+    // A zero or non-finite quaternion, as before the first robot states arrive, has no
+    // rotation to publish
+    const auto valid_quaternion = [](const geometry_msgs::msg::Quaternion& q) {
+        const double norm_sq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        return std::isfinite(norm_sq) && norm_sq > 1e-12;
+    };
+    if (realtime_tf_publisher_
+        && valid_quaternion(flexiv_robot_states_msg.flange_pose.pose.orientation)
+        && valid_quaternion(flexiv_robot_states_msg.tcp_pose.pose.orientation)) {
+        const auto to_transform = [](const geometry_msgs::msg::Pose& pose) {
+            return tf2::Transform(tf2::Quaternion(pose.orientation.x, pose.orientation.y,
+                                      pose.orientation.z, pose.orientation.w),
+                tf2::Vector3(pose.position.x, pose.position.y, pose.position.z));
         };
-        if (realtime_tf_publisher_
-            && valid_quaternion(flexiv_robot_states_msg.flange_pose.pose.orientation)
-            && valid_quaternion(flexiv_robot_states_msg.tcp_pose.pose.orientation)
-            && realtime_tf_publisher_->trylock()) {
-            const auto to_transform = [](const geometry_msgs::msg::Pose& pose) {
-                return tf2::Transform(tf2::Quaternion(pose.orientation.x, pose.orientation.y,
-                                          pose.orientation.z, pose.orientation.w),
-                    tf2::Vector3(pose.position.x, pose.position.y, pose.position.z));
-            };
-            const tf2::Transform flange_to_tcp
-                = to_transform(flexiv_robot_states_msg.flange_pose.pose)
-                      .inverseTimes(to_transform(flexiv_robot_states_msg.tcp_pose.pose));
-            auto& transform = realtime_tf_publisher_->msg_.transforms[0];
-            transform.header.stamp = time;
-            transform.transform.translation.x = flange_to_tcp.getOrigin().x();
-            transform.transform.translation.y = flange_to_tcp.getOrigin().y();
-            transform.transform.translation.z = flange_to_tcp.getOrigin().z();
-            const auto rotation = flange_to_tcp.getRotation().normalized();
-            transform.transform.rotation.x = rotation.x();
-            transform.transform.rotation.y = rotation.y();
-            transform.transform.rotation.z = rotation.z();
-            transform.transform.rotation.w = rotation.w();
-            realtime_tf_publisher_->unlockAndPublish();
-        }
+        const tf2::Transform flange_to_tcp
+            = to_transform(flexiv_robot_states_msg.flange_pose.pose)
+                  .inverseTimes(to_transform(flexiv_robot_states_msg.tcp_pose.pose));
+        auto& transform = tf_msg_.transforms[0];
+        transform.header.stamp = time;
+        transform.transform.translation.x = flange_to_tcp.getOrigin().x();
+        transform.transform.translation.y = flange_to_tcp.getOrigin().y();
+        transform.transform.translation.z = flange_to_tcp.getOrigin().z();
+        const auto rotation = flange_to_tcp.getRotation().normalized();
+        transform.transform.rotation.x = rotation.x();
+        transform.transform.rotation.y = rotation.y();
+        transform.transform.rotation.z = rotation.z();
+        transform.transform.rotation.w = rotation.w();
+        realtime_tf_publisher_->try_publish(tf_msg_);
     }
 
     return controller_interface::return_type::OK;

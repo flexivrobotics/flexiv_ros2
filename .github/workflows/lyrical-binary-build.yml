@@ -1,26 +1,26 @@
-name: Jazzy Binary Build
+name: Lyrical Binary Build
 
 on:
   push:
     branches:
-      - jazzy-v1
-      - jazzy
+      - lyrical-v1
+      - lyrical
   pull_request:
     branches:
-      - jazzy-v1
-      - jazzy
-      - release/jazzy-*
+      - lyrical-v1
+      - lyrical
+      - release/lyrical-*
 
 jobs:
-  jazzy_binary:
-    name: Jazzy binary job
-    runs-on: ubuntu-24.04
+  lyrical_binary:
+    name: Lyrical binary job
+    runs-on: ubuntu-26.04
     container:
-      image: osrf/ros:jazzy-desktop
+      image: osrf/ros:lyrical-desktop
     strategy:
       fail-fast: false
     env:
-      ROS_DISTRO: jazzy
+      ROS_DISTRO: lyrical
       RDK_INSTALL_PREFIX: ${{ github.workspace }}/rdk_install
     steps:
       - name: Checkout
@@ -32,18 +32,18 @@ jobs:
           sudo apt-get update && sudo apt-get install -y \
           wget \
           libeigen3-dev \
-          ros-jazzy-control-toolbox \
-          ros-jazzy-hardware-interface \
-          ros-jazzy-joint-state-publisher \
-          ros-jazzy-joint-state-publisher-gui \
-          ros-jazzy-moveit \
-          ros-jazzy-realtime-tools \
-          ros-jazzy-robot-state-publisher \
-          ros-jazzy-ros2-control \
-          ros-jazzy-ros2-controllers \
-          ros-jazzy-test-msgs \
-          ros-jazzy-tinyxml2-vendor \
-          ros-jazzy-xacro
+          ros-lyrical-control-toolbox \
+          ros-lyrical-hardware-interface \
+          ros-lyrical-joint-state-publisher \
+          ros-lyrical-joint-state-publisher-gui \
+          ros-lyrical-moveit \
+          ros-lyrical-realtime-tools \
+          ros-lyrical-robot-state-publisher \
+          ros-lyrical-ros2-control \
+          ros-lyrical-ros2-controllers \
+          ros-lyrical-test-msgs \
+          ros-lyrical-tinyxml2-vendor \
+          ros-lyrical-xacro
       - name: Build and install flexiv_rdk
         shell: bash
         run: |
@@ -65,7 +65,7 @@ jobs:
           CMAKE_PREFIX_PATH: ${{ env.RDK_INSTALL_PREFIX }}
         with:
           target-ros2-distro: ${{ env.ROS_DISTRO }}
-          vcs-repo-file-url: ${{ github.workspace }}/flexiv.jazzy.repos
+          vcs-repo-file-url: ${{ github.workspace }}/flexiv.lyrical.repos
           package-name: |
             cartesian_motion_force_controller
             flexiv_bringup
@@ -79,3 +79,4 @@ jobs:
             gpio_controller
           extra-cmake-args: -DCMAKE_PREFIX_PATH=${{ env.RDK_INSTALL_PREFIX }}
           skip-tests: true
+          coverage-result: false
