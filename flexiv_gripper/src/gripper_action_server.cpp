@@ -233,7 +233,8 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         [this, kMoveAction](auto /*uuid*/, auto /*goal*/) { return HandleGoal(kMoveAction); },
         [this, kMoveAction](const auto& /*goal_handle*/) { return HandleCancel(kMoveAction); },
         [this](const auto& goal_handle) {
-            return std::thread {[this, goal_handle]() { ExecuteMove(goal_handle); }}.detach();
+            AcceptGoal(goal_handle,
+                [this, goal_handle](std::uint64_t goal_id) { ExecuteMove(goal_handle, goal_id); });
         });
 
     const auto kGraspAction = GripperAction::kGrasp;
@@ -242,7 +243,8 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         [this, kGraspAction](auto /*uuid*/, auto /*goal*/) { return HandleGoal(kGraspAction); },
         [this, kGraspAction](const auto& /*goal_handle*/) { return HandleCancel(kGraspAction); },
         [this](const auto& goal_handle) {
-            return std::thread {[this, goal_handle]() { ExecuteGrasp(goal_handle); }}.detach();
+            AcceptGoal(goal_handle,
+                [this, goal_handle](std::uint64_t goal_id) { ExecuteGrasp(goal_handle, goal_id); });
         });
 
     const auto kGripperCommandAction = GripperAction::kGripperCommand;
@@ -253,9 +255,9 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         [this, kGripperCommandAction](
             const auto& /*goal_handle*/) { return HandleCancel(kGripperCommandAction); },
         [this](const auto& goal_handle) {
-            return std::thread {[this, goal_handle]() {
-                ExecuteGripperCommand(goal_handle);
-            }}.detach();
+            AcceptGoal(goal_handle, [this, goal_handle](std::uint64_t goal_id) {
+                ExecuteGripperCommand(goal_handle, goal_id);
+            });
         });
 
     this->gripper_joint_states_publisher_
@@ -263,10 +265,93 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
     this->state_publish_timer_ = this->create_wall_timer(
         rclcpp::WallRate(kStatePublishRate).period(), [this]() { return PublishGripperStates(); });
 
+    // One worker runs the accepted goals, see AcceptGoal()
+    goal_worker_ = std::thread(&GripperActionServer::GoalWorkerLoop, this);
+
     auto ready_msg = std_msgs::msg::Bool();
     ready_msg.data = true;
     this->gripper_ready_publisher_->publish(ready_msg);
     RCLCPP_INFO(this->get_logger(), "Published gripper readiness on ~/ready");
+}
+
+GripperActionServer::~GripperActionServer()
+{
+    {
+        std::lock_guard<std::mutex> lock(goal_mutex_);
+        shutting_down_ = true;
+    }
+    goal_cv_.notify_all();
+    if (goal_worker_.joinable()) {
+        goal_worker_.join();
+    }
+}
+
+template <typename T>
+void GripperActionServer::AcceptGoal(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
+    const std::function<void(std::uint64_t)>& execute)
+{
+    std::optional<GoalJob> replaced;
+    {
+        std::lock_guard<std::mutex> lock(goal_mutex_);
+        // Numbered here, on the executor thread, so that goals run in the order they were accepted
+        const auto goal_id = ++active_goal_id_;
+        replaced = std::exchange(
+            pending_goal_, GoalJob {goal_id, [execute, goal_id]() { execute(goal_id); },
+                               [this, goal_handle]() { AbortPreempted(goal_handle); }});
+    }
+    // Wakes the worker, and the goal it runs if any, which then ends as preempted
+    goal_cv_.notify_all();
+    if (replaced) {
+        replaced->preempt();
+    }
+}
+
+template <typename T>
+void GripperActionServer::AbortPreempted(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle)
+{
+    auto result = std::make_shared<typename T::Result>();
+    if constexpr (!std::is_same_v<T, GripperCommand>) {
+        result->success = false;
+        result->error = "Preempted by a newer gripper goal or a stop request";
+    }
+    RCLCPP_DEBUG(this->get_logger(),
+        "Gripper goal was preempted by a newer goal or a stop request before it started");
+    goal_handle->abort(result);
+}
+
+void GripperActionServer::GoalWorkerLoop()
+{
+    while (true) {
+        GoalJob job;
+        {
+            std::unique_lock<std::mutex> lock(goal_mutex_);
+            goal_cv_.wait(lock, [this]() { return shutting_down_ || pending_goal_.has_value(); });
+            if (shutting_down_) {
+                return;
+            }
+            job = std::move(*pending_goal_);
+            pending_goal_.reset();
+        }
+        // An exception must not end the worker, which would leave later goals unanswered
+        try {
+            if (job.goal_id != active_goal_id_) {
+                job.preempt();
+            } else {
+                job.execute();
+            }
+        } catch (const std::exception& e) {
+            RCLCPP_ERROR(this->get_logger(), "Gripper goal failed: %s", e.what());
+        }
+    }
+}
+
+void GripperActionServer::SleepUnlessPreempted(std::uint64_t goal_id)
+{
+    std::unique_lock<std::mutex> lock(goal_mutex_);
+    goal_cv_.wait_for(lock, feedback_period_,
+        [this, goal_id]() { return shutting_down_ || active_goal_id_ != goal_id; });
 }
 
 std::string GripperActionServer::GetGripperActionName(GripperAction action)
@@ -293,7 +378,7 @@ rclcpp_action::CancelResponse GripperActionServer::HandleCancel(GripperAction ac
 rclcpp_action::GoalResponse GripperActionServer::HandleGoal(GripperAction action)
 {
     const auto action_name = GetGripperActionName(action);
-    RCLCPP_INFO(this->get_logger(), "Received %s action request", action_name.c_str());
+    RCLCPP_DEBUG(this->get_logger(), "Received %s action request", action_name.c_str());
     return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
 }
 
@@ -312,7 +397,8 @@ double GripperActionServer::ClampToGripperRange(
     return clamped;
 }
 
-void GripperActionServer::ExecuteMove(const std::shared_ptr<GoalHandleMove>& goal_handle)
+void GripperActionServer::ExecuteMove(
+    const std::shared_ptr<GoalHandleMove>& goal_handle, std::uint64_t goal_id)
 {
     const auto goal = goal_handle->get_goal();
     const double width = goal->width;
@@ -325,28 +411,29 @@ void GripperActionServer::ExecuteMove(const std::shared_ptr<GoalHandleMove>& goa
     auto command = [this, width, velocity, max_force]() {
         gripper_->Move(joint_group_, width, velocity, max_force);
     };
-    ExecuteCommand(goal_handle, GripperAction::kMove, command, width, velocity);
+    ExecuteCommand(goal_handle, goal_id, GripperAction::kMove, command, width, velocity);
 }
 
-void GripperActionServer::ExecuteGrasp(const std::shared_ptr<GoalHandleGrasp>& goal_handle)
+void GripperActionServer::ExecuteGrasp(
+    const std::shared_ptr<GoalHandleGrasp>& goal_handle, std::uint64_t goal_id)
 {
     const double force = ClampToGripperRange(goal_handle->get_goal()->force,
         gripper_params_.min_force, gripper_params_.max_force, "force");
     auto command = [this, force]() { gripper_->Grasp(joint_group_, force); };
-    ExecuteCommand(goal_handle, GripperAction::kGrasp, command, std::nullopt,
+    ExecuteCommand(goal_handle, goal_id, GripperAction::kGrasp, command, std::nullopt,
         ClampToGripperRange(
             default_velocity_, gripper_params_.min_vel, gripper_params_.max_vel, "velocity"));
 }
 
 template <typename T>
 void GripperActionServer::ExecuteCommand(
-    const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle, GripperAction action,
-    const std::function<void()>& command, std::optional<double> target_width, double velocity)
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle, std::uint64_t goal_id,
+    GripperAction action, const std::function<void()>& command, std::optional<double> target_width,
+    double velocity)
 {
     const auto action_name = GetGripperActionName(action);
-    RCLCPP_INFO(this->get_logger(), "Gripper %s action has been received", action_name.c_str());
+    RCLCPP_DEBUG(this->get_logger(), "Gripper %s action has been received", action_name.c_str());
 
-    const auto goal_id = ++active_goal_id_;
     auto result = std::make_shared<typename T::Result>();
     try {
         command();
@@ -406,16 +493,22 @@ void GripperActionServer::ExecuteCommand(
             break;
     }
     result->success = false;
-    RCLCPP_ERROR(this->get_logger(), "Gripper %s action has failed: %s", action_name.c_str(),
-        result->error.c_str());
+    // Being replaced by a newer goal is expected, e.g. when goals are streamed
+    if (completion == Completion::kPreempted) {
+        RCLCPP_DEBUG(this->get_logger(), "Gripper %s action has been preempted: %s",
+            action_name.c_str(), result->error.c_str());
+    } else {
+        RCLCPP_ERROR(this->get_logger(), "Gripper %s action has failed: %s", action_name.c_str(),
+            result->error.c_str());
+    }
     goal_handle->abort(result);
 }
 
 void GripperActionServer::ExecuteGripperCommand(
-    const std::shared_ptr<GoalHandleGripperCommand>& goal_handle)
+    const std::shared_ptr<GoalHandleGripperCommand>& goal_handle, std::uint64_t goal_id)
 {
     const auto action_name = GetGripperActionName(GripperAction::kGripperCommand);
-    RCLCPP_INFO(this->get_logger(), "Gripper %s action has been received", action_name.c_str());
+    RCLCPP_DEBUG(this->get_logger(), "Gripper %s action has been received", action_name.c_str());
 
     const auto goal = goal_handle->get_goal();
     const double target_width = goal->command.position;
@@ -442,7 +535,6 @@ void GripperActionServer::ExecuteGripperCommand(
         return;
     }
 
-    const auto goal_id = ++active_goal_id_;
     try {
         gripper_->Move(joint_group_, target_width, velocity, max_force);
     } catch (const std::exception& e) {
@@ -495,8 +587,8 @@ void GripperActionServer::ExecuteGripperCommand(
                 action_name.c_str());
             break;
         case Completion::kPreempted:
-            RCLCPP_ERROR(this->get_logger(),
-                "Gripper %s action has failed: preempted by a newer goal or a stop request",
+            RCLCPP_DEBUG(this->get_logger(),
+                "Gripper %s action has been preempted by a newer goal or a stop request",
                 action_name.c_str());
             break;
         case Completion::kNoMotion:
@@ -522,24 +614,27 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
 
     flexiv::rdk::GripperStates initial;
     while (!ReadGripperStates(initial)) {
-        if (!rclcpp::ok()) {
+        if (!rclcpp::ok() || shutting_down_) {
             return Completion::kShutdown;
+        }
+        if (active_goal_id_ != goal_id) {
+            return Completion::kPreempted;
         }
         if (Clock::now() >= deadline) {
             return Completion::kTimedOut;
         }
-        std::this_thread::sleep_for(feedback_period_);
+        SleepUnlessPreempted(goal_id);
     }
     bool states_changed = false;
     double reference_width = initial.width;
     auto last_width_change = start;
 
     while (true) {
-        std::this_thread::sleep_for(feedback_period_);
+        SleepUnlessPreempted(goal_id);
         const bool states_read = ReadGripperStates(final_states);
         const auto now = Clock::now();
 
-        if (!rclcpp::ok()) {
+        if (!rclcpp::ok() || shutting_down_) {
             return Completion::kShutdown;
         }
         if (active_goal_id_ != goal_id) {
@@ -596,7 +691,16 @@ GripperActionServer::Completion GripperActionServer::WaitForCompletion(std::uint
 void GripperActionServer::StopServiceCallback(const std::shared_ptr<Trigger::Response>& response)
 {
     RCLCPP_INFO(this->get_logger(), "Stopping the gripper...");
-    ++active_goal_id_;
+    std::optional<GoalJob> dropped;
+    {
+        std::lock_guard<std::mutex> lock(goal_mutex_);
+        ++active_goal_id_;
+        dropped = std::exchange(pending_goal_, std::nullopt);
+    }
+    goal_cv_.notify_all();
+    if (dropped) {
+        dropped->preempt();
+    }
     try {
         gripper_->Stop(joint_group_);
         response->success = true;
