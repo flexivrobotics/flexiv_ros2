@@ -258,6 +258,12 @@ GripperActionServer::~GripperActionServer()
     if (goal_worker_.joinable()) {
         goal_worker_.join();
     }
+    // End a goal still waiting for the worker here: a goal handle destroyed while active
+    // publishes its result from its destructor, which throws once the context is shut down
+    if (pending_goal_) {
+        pending_goal_->preempt();
+        pending_goal_.reset();
+    }
 }
 
 template <typename T>
@@ -292,7 +298,23 @@ void GripperActionServer::AbortPreempted(
     }
     RCLCPP_DEBUG(this->get_logger(),
         "Gripper goal was preempted by a newer goal or a stop request before it started");
-    goal_handle->abort(result);
+    AbortGoal(goal_handle, result);
+}
+
+template <typename T>
+void GripperActionServer::AbortGoal(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
+    const std::shared_ptr<typename T::Result>& result)
+{
+    // abort() marks the goal as ended before it publishes the result, which throws once the
+    // context is shut down. A goal handle left active would publish from its destructor instead,
+    // where the exception ends the node, so every goal must end through here or another result.
+    try {
+        goal_handle->abort(result);
+    } catch (const std::exception& e) {
+        RCLCPP_DEBUG(
+            this->get_logger(), "Could not publish the gripper goal's result: %s", e.what());
+    }
 }
 
 void GripperActionServer::GoalWorkerLoop()
@@ -317,6 +339,8 @@ void GripperActionServer::GoalWorkerLoop()
             }
         } catch (const std::exception& e) {
             RCLCPP_ERROR(this->get_logger(), "Gripper goal failed: %s", e.what());
+            // Ends the goal if it is still active; aborting an ended goal throws and is ignored
+            job.preempt();
         }
     }
 }
@@ -433,6 +457,7 @@ void GripperActionServer::ExecuteCommand(
 
     switch (completion) {
         case Completion::kShutdown:
+            AbortGoal(goal_handle, result);
             return;
         case Completion::kCanceled:
             result->success = false;
@@ -531,6 +556,7 @@ void GripperActionServer::ExecuteGripperCommand(
 
     switch (completion) {
         case Completion::kShutdown:
+            AbortGoal(goal_handle, result);
             return;
         case Completion::kCanceled:
             RCLCPP_INFO(
