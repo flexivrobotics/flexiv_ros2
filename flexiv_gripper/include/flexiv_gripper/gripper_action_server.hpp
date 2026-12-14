@@ -215,6 +215,15 @@ private:
         const std::function<void(std::uint64_t)>& execute);
 
     /**
+     * @brief Abort a goal, without throwing if its result can no longer be published.
+     * @param[in] goal_handle The goal handle of the action.
+     * @param[in] result The result to report.
+     */
+    template <typename T>
+    void AbortGoal(const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
+        const std::shared_ptr<typename T::Result>& result);
+
+    /**
      * @brief Abort a goal that was superseded before it started.
      */
     template <typename T>
