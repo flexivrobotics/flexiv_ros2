@@ -352,13 +352,15 @@ The gripper control is implemented in the `flexiv_gripper` package to interface 
 Start the `flexiv_gripper_node` with the following launch file, the default gripper is Flexiv Grav (Flexiv-GN01). This standalone launch uses a normal RDK instance by default, so it can run without the ROS 2 robot driver:
 
 ```bash
-ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01
+ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01 tool_name:=Flexiv-GN01
 ```
+
+`device_name` is the gripper's name in Flexiv Elements -> Settings -> Device, and `tool_name` is the robot tool to switch to, as listed in Flexiv Elements -> Settings -> Tool. If `tool_name` is empty (the default), the node uses `device_name` as the tool name, so set it when the two differ, for example `device_name:=Flexiv-Grav-Arm1 tool_name:=Flexiv-GN01`.
 
 If the robot driver is already running and you want to avoid creating another normal RDK instance, launch the gripper separately with a lite instance:
 
 ```bash
-ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01 use_lite_rdk:=true
+ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01 tool_name:=Flexiv-GN01 use_lite_rdk:=true
 ```
 
 The lite instance requires another normal RDK instance to already be connected to the robot, for example the one created by the ROS 2 robot driver.
