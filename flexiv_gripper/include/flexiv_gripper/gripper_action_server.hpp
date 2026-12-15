@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -16,6 +17,9 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // ROS
@@ -54,6 +58,7 @@ public:
     using Trigger = std_srvs::srv::Trigger;
 
     explicit GripperActionServer(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+    ~GripperActionServer() override;
 
 private:
     // gripper actions
@@ -113,8 +118,25 @@ private:
     std::chrono::nanoseconds action_timeout_ {0};
     std::chrono::nanoseconds feedback_period_ {0};
 
-    // Incremented by every new goal and stop request, so that older goals stop waiting
+    // Incremented by every accepted goal and stop request, so that older goals stop waiting.
+    // Changed only while holding goal_mutex_, so that goal_cv_ waiters see every change.
     std::atomic<std::uint64_t> active_goal_id_ {0};
+
+    // An accepted goal waiting for the worker thread
+    struct GoalJob
+    {
+        std::uint64_t goal_id = 0;
+        std::function<void()> execute; // send the command and report the result
+        std::function<void()> preempt; // abort the goal without sending its command
+    };
+
+    // One worker thread runs the goals in the order they were accepted. Only the newest goal
+    // waits: a newer one replaces it, and also preempts the goal being run.
+    std::mutex goal_mutex_;
+    std::condition_variable goal_cv_;
+    std::optional<GoalJob> pending_goal_;
+    std::atomic<bool> shutting_down_ {false};
+    std::thread goal_worker_;
 
     // Gripper joint states publisher
     rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gripper_ready_publisher_;
@@ -154,23 +176,25 @@ private:
     /**
      * @brief Perform the gripper move action.
      */
-    void ExecuteMove(const std::shared_ptr<GoalHandleMove>& goal_handle);
+    void ExecuteMove(const std::shared_ptr<GoalHandleMove>& goal_handle, std::uint64_t goal_id);
 
     /**
      * @brief Perform the gripper grasp action.
      */
-    void ExecuteGrasp(const std::shared_ptr<GoalHandleGrasp>& goal_handle);
+    void ExecuteGrasp(const std::shared_ptr<GoalHandleGrasp>& goal_handle, std::uint64_t goal_id);
 
     /**
      * @brief Perform the gripper command action.
      * @param[in] goal_handle The goal handle of the action.
      */
-    void ExecuteGripperCommand(const std::shared_ptr<GoalHandleGripperCommand>& goal_handle);
+    void ExecuteGripperCommand(
+        const std::shared_ptr<GoalHandleGripperCommand>& goal_handle, std::uint64_t goal_id);
 
     /**
      * @brief Send a Move or Grasp command, wait for it to complete and report the result.
      * @tparam T Gripper action message type (Grasp or Move).
      * @param[in] goal_handle The goal handle of the action.
+     * @param[in] goal_id ID given to the goal when it was accepted, see active_goal_id_.
      * @param[in] action The gripper action to execute.
      * @param[in] command The RDK function to execute the gripper command.
      * @param[in] target_width Target width for position commands, empty for a grasp.
@@ -178,8 +202,44 @@ private:
      */
     template <typename T>
     void ExecuteCommand(const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
-        GripperAction action, const std::function<void()>& command,
+        std::uint64_t goal_id, GripperAction action, const std::function<void()>& command,
         std::optional<double> target_width, double velocity);
+
+    /**
+     * @brief Queue an accepted goal for the worker thread, replacing a goal that has not started.
+     * @param[in] goal_handle The goal handle of the action.
+     * @param[in] execute Runs the goal, given the ID it was accepted with.
+     */
+    template <typename T>
+    void AcceptGoal(const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
+        const std::function<void(std::uint64_t)>& execute);
+
+    /**
+     * @brief Abort a goal, without throwing if its result can no longer be published.
+     * @param[in] goal_handle The goal handle of the action.
+     * @param[in] result The result to report.
+     */
+    template <typename T>
+    void AbortGoal(const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle,
+        const std::shared_ptr<typename T::Result>& result);
+
+    /**
+     * @brief Abort a goal that was superseded before it started.
+     */
+    template <typename T>
+    void AbortPreempted(const std::shared_ptr<rclcpp_action::ServerGoalHandle<T>>& goal_handle);
+
+    /**
+     * @brief Run the accepted goals one at a time, until the node is destroyed.
+     */
+    void GoalWorkerLoop();
+
+    /**
+     * @brief Wait one feedback period, returning early if the goal is preempted or the node is
+     * destroyed.
+     * @param[in] goal_id ID of the goal waiting, see active_goal_id_.
+     */
+    void SleepUnlessPreempted(std::uint64_t goal_id);
 
     /**
      * @brief Poll the gripper states until the command just sent has finished.
