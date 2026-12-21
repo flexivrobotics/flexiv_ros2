@@ -73,7 +73,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             use_lite_rdk_param_name,
             default_value="false",
-            description="Use a lite RDK instance. Requires another normal RDK instance, such as the robot driver, to already be connected.",
+            description="Use a lite RDK instance instead of a normal one.",
         )
     )
 

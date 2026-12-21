@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-#include <urdf/model.h>
+#include <urdf/model.hpp>
 
 namespace flexiv_hardware {
 
