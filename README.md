@@ -90,7 +90,7 @@ If you are using a Flexiv dual robot setup, you can install `flexiv_drdk` as wel
 
    ```bash
    cd ~/flexiv_ros2_ws/src
-   git clone --branch v1.2.4 --depth 1 https://github.com/flexivrobotics/flexiv_drdk.git
+   git clone --branch v1.3 --depth 1 https://github.com/flexivrobotics/flexiv_drdk.git
    touch flexiv_drdk/COLCON_IGNORE
    ```
 
@@ -363,7 +363,7 @@ If the robot driver is already running and you want to avoid creating another no
 ros2 launch flexiv_gripper flexiv_gripper.launch.py robot_sn:=[robot_sn] device_name:=Flexiv-GN01 tool_name:=Flexiv-GN01 use_lite_rdk:=true
 ```
 
-The lite instance requires another normal RDK instance to already be connected to the robot, for example the one created by the ROS 2 robot driver.
+Since RDK v1.10 a lite instance sends its own heartbeat, so it no longer needs another normal RDK instance to be connected.
 
 Or, you can also start the gripper control with the robot driver if the gripper is Flexiv Grav. In this path the gripper launch is configured to use a lite RDK instance automatically:
 
