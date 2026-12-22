@@ -897,6 +897,23 @@ hardware_interface::CallbackReturn FlexivDualHardwareInterface::on_deactivate(
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
+void FlexivDualHardwareInterface::ReportReducedState()
+{
+    const bool reduced = driver_status_->reduced.load();
+    if (reduced == reduced_reported_) {
+        return;
+    }
+    reduced_reported_ = reduced;
+    if (reduced) {
+        RCLCPP_WARN(getLogger(),
+            "One or both robots entered reduced state and keep following the commands under the "
+            "reduced safety limits. Keep joint and Cartesian commands within them, otherwise the "
+            "robot faults.");
+    } else {
+        RCLCPP_INFO(getLogger(), "Both robots are back in normal state");
+    }
+}
+
 hardware_interface::return_type FlexivDualHardwareInterface::read(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/)
 {
@@ -911,6 +928,8 @@ hardware_interface::return_type FlexivDualHardwareInterface::read(
         RCLCPP_ERROR(getLogger(), "Lost connection with one or both robots");
         return hardware_interface::return_type::ERROR;
     }
+
+    ReportReducedState();
 
     if (driver_status_->operational.load()) {
         auto robot_states_pair = robot_pair_->states();
@@ -1050,11 +1069,13 @@ hardware_interface::return_type FlexivDualHardwareInterface::write(
 
 bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
 {
-    const auto any_nan = [](const std::vector<double>& values) {
-        return std::any_of(values.begin(), values.end(), [](double v) { return std::isnan(v); });
+    // A NaN means no command; an infinite one is skipped too, since the RDK rejects it (v1.10)
+    const auto any_non_finite = [](const std::vector<double>& values) {
+        return std::any_of(
+            values.begin(), values.end(), [](double v) { return !std::isfinite(v); });
     };
-    // Velocity control resumes from the measured position after NaN commands
-    if (any_nan(hw_commands_joint_velocities_)) {
+    // Velocity control resumes from the measured position after non-finite commands
+    if (any_non_finite(hw_commands_joint_velocities_)) {
         velocity_targets_ = hw_states_joint_positions_;
     }
 
@@ -1067,7 +1088,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
             auto& pos = map.robot_index == 0 ? target_pos_.first : target_pos_.second;
             const auto& last
                 = map.robot_index == 0 ? last_joint_target_.first : last_joint_target_.second;
-            if (!std::isnan(hw_commands_joint_positions_[i])) {
+            if (std::isfinite(hw_commands_joint_positions_[i])) {
                 pos[map.dof_index] = hw_commands_joint_positions_[i];
             } else {
                 pos[map.dof_index]
@@ -1087,7 +1108,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
                 target_pos_, target_vel_, max_joint_vel_, max_joint_acc_);
         }
     } else if (velocity_controller_running_) {
-        if (!any_nan(hw_commands_joint_velocities_)) {
+        if (!any_non_finite(hw_commands_joint_velocities_)) {
             // The target moves ahead of the robots at the commanded velocity. The velocity is the
             // one to have on arriving at the target, or the feed-forward in a real-time mode.
             AdvanceVelocityTargets(dt);
@@ -1109,7 +1130,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
             robot_pair_->SendJointPosition(
                 target_pos_, target_vel_, max_joint_vel_, max_joint_acc_);
         }
-    } else if (torque_controller_running_ && !any_nan(hw_commands_joint_efforts_)) {
+    } else if (torque_controller_running_ && !any_non_finite(hw_commands_joint_efforts_)) {
         ToDRDKOrderInPlace(hw_commands_joint_efforts_, target_torque_);
         robot_pair_->StreamJointTorque(target_torque_);
         return true;

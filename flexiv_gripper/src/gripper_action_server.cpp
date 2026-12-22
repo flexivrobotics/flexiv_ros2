@@ -187,9 +187,10 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
     } catch (const std::exception& e) {
         if (use_lite_rdk) {
             RCLCPP_FATAL(this->get_logger(),
-                "Failed to start gripper with a lite RDK instance: %s. Ensure the robot driver "
-                "is already running with a normal RDK connection, or relaunch the gripper with "
-                "parameter 'use_lite_rdk:=false' for standalone operation.",
+                "Failed to start gripper with a lite RDK instance: %s. With a lite instance "
+                "the node does not enable the robot or clear its faults: ensure the robot is "
+                "operational, e.g. with the robot driver running, or relaunch the gripper with "
+                "parameter 'use_lite_rdk:=false' to have the node do it.",
                 e.what());
         } else {
             RCLCPP_FATAL(this->get_logger(), "%s", e.what());

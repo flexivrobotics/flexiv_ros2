@@ -4,7 +4,9 @@
 #
 # An invalid request is rejected as a whole and nothing changes.
 
-# Force control flags [X, Y, Z, Rx, Ry, Rz] in the force control frame, 6 per robot
+# Force control flags [X, Y, Z, Rx, Ry, Rz] in the force control frame, 6 per robot. Force control of
+# a rotational axis needs a 6-axis F/T sensor at the flange and no maximum contact moment set; the
+# robot only checks this when it applies the setting, and faults if either is not met.
 bool[] enabled_axes
 
 # Velocity limit of the force-controlled linear axes [X, Y, Z], 3 per robot, protecting against
