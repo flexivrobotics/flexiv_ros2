@@ -30,15 +30,12 @@ from launch.substitutions import (
 # Every AICO2 platform this driver supports. Keep in sync with the 'paired'
 # group in flexiv_description's config/robot_types.yaml.
 AICO2_TYPES = [
-    "AICO2-4-V1",
-    "AICO2-4-V2",
-    "AICO2-4-D3",
-    "AICO2-4E-D1",
-    "AICO2-4U-D1",
-    "AICO2-10-V1",
-    "AICO2-10-D2",
-    "AICO2-10E-D1",
-    "AICO2-10U-D1",
+    "AICO2-4",
+    "AICO2-4E",
+    "AICO2-4U",
+    "AICO2-10",
+    "AICO2-10E",
+    "AICO2-10U",
 ]
 
 
@@ -94,9 +91,11 @@ def launch_setup(context):
     fake_sensor_commands = LaunchConfiguration("fake_sensor_commands")
 
     load_gripper_left = LaunchConfiguration("load_gripper_left")
-    gripper_name_left = LaunchConfiguration("gripper_name_left")
+    gripper_type_left = LaunchConfiguration("gripper_type_left")
+    device_name_left = LaunchConfiguration("device_name_left")
     load_gripper_right = LaunchConfiguration("load_gripper_right")
-    gripper_name_right = LaunchConfiguration("gripper_name_right")
+    gripper_type_right = LaunchConfiguration("gripper_type_right")
+    device_name_right = LaunchConfiguration("device_name_right")
 
     load_mounted_ft_sensor_left = LaunchConfiguration("load_mounted_ft_sensor_left")
     load_mounted_ft_sensor_right = LaunchConfiguration("load_mounted_ft_sensor_right")
@@ -154,7 +153,7 @@ def launch_setup(context):
     )
 
     # External axis joints are named after the robot type lowercased with dashes
-    # as underscores, e.g. AICO2-10E-D1 -> aico2_10e_d1. The controller configs
+    # as underscores, e.g. AICO2-10E -> aico2_10e. The controller configs
     # read it as $(var external_axis_type).
     external_axis_type_str = robot_type_str.lower().replace("-", "_")
     set_external_axis_type = SetLaunchConfiguration(
@@ -183,14 +182,14 @@ def launch_setup(context):
                 "load_gripper_left:=",
                 load_gripper_left,
                 " ",
-                "gripper_name_left:=",
-                gripper_name_left,
+                "gripper_type_left:=",
+                gripper_type_left,
                 " ",
                 "load_gripper_right:=",
                 load_gripper_right,
                 " ",
-                "gripper_name_right:=",
-                gripper_name_right,
+                "gripper_type_right:=",
+                gripper_type_right,
                 " ",
                 "load_mounted_ft_sensor_left:=",
                 load_mounted_ft_sensor_left,
@@ -208,6 +207,24 @@ def launch_setup(context):
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir_left:='",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' else ''",
+                    ]
+                ),
+                PythonExpression(
+                    [
+                        "\"credentials_dir_right:='",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' else ''",
+                    ]
+                ),
                 "use_fake_hardware:=",
                 use_fake_hardware,
                 " ",
@@ -251,6 +268,12 @@ def launch_setup(context):
                 "load_gripper_right:=",
                 load_gripper_right,
                 " ",
+                "gripper_type_left:=",
+                gripper_type_left,
+                " ",
+                "gripper_type_right:=",
+                gripper_type_right,
+                " ",
                 "load_mounted_ft_sensor_left:=",
                 load_mounted_ft_sensor_left,
                 " ",
@@ -262,6 +285,7 @@ def launch_setup(context):
                 " ",
                 "external_axis_prefix:=",
                 external_axis_prefix,
+                arm_type_xacro_args,
             ]
         ),
         value_type=str,
@@ -500,7 +524,8 @@ def launch_setup(context):
         ),
         launch_arguments={
             "robot_sn": robot_sn_left,
-            "gripper_name": gripper_name_left,
+            "credentials_dir": LaunchConfiguration("credentials_dir_left"),
+            "device_name": device_name_left,
             "gripper_node_name": "left_gripper_node",
             "use_lite_rdk": "true",
             "gripper_joint_names": [
@@ -523,7 +548,8 @@ def launch_setup(context):
         ),
         launch_arguments={
             "robot_sn": robot_sn_right,
-            "gripper_name": gripper_name_right,
+            "credentials_dir": LaunchConfiguration("credentials_dir_right"),
+            "device_name": device_name_right,
             "gripper_node_name": "right_gripper_node",
             "use_lite_rdk": "true",
             "gripper_joint_names": [
@@ -739,6 +765,22 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "credentials_dir_left",
+            default_value="",
+            description="Folder of the client credentials exported from the left robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir_right",
+            default_value="",
+            description="Folder of the client credentials exported from the right robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             "withhold_on_timeliness_failure",
             default_value="true",
             description="With rdk_realtime_mode, withhold motion until the controller is restarted once real-time commands arrive late too often. false only warns and keeps streaming, as the RDK does. Options: true, false",
@@ -774,13 +816,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "load_gripper_left",
             default_value="false",
-            description="Flag to load the Flexiv Grav gripper as the end-effector of the left robot.",
+            description="Flag to load the gripper selected by gripper_type_left as the end-effector of the left robot.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            "gripper_name_left",
+            "gripper_type_left",
+            default_value="Grav",
+            description="Type of the left gripper model, see flexiv_description/config/gripper_types.yaml",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "device_name_left",
             default_value="Flexiv-GN01",
             description="Full name of the left gripper to be controlled, can be found in Flexiv Elements -> Settings -> Device",
         )
@@ -790,13 +840,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "load_gripper_right",
             default_value="false",
-            description="Flag to load the Flexiv Grav gripper as the end-effector of the right robot.",
+            description="Flag to load the gripper selected by gripper_type_right as the end-effector of the right robot.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            "gripper_name_right",
+            "gripper_type_right",
+            default_value="Grav",
+            description="Type of the right gripper model, see flexiv_description/config/gripper_types.yaml",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "device_name_right",
             default_value="Flexiv-GN01",
             description="Full name of the right gripper to be controlled, can be found in Flexiv Elements -> Settings -> Device",
         )
@@ -821,7 +879,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "robot_type",
-            default_value="AICO2-4-V1",
+            default_value="AICO2-4",
             description="Type of the AICO2 platform.",
             choices=AICO2_TYPES,
         )

@@ -278,10 +278,16 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/)
 {
     const std::string robot_sn = info_.hardware_parameters.at("robot_sn");
+    // Client credentials exported from the robot, for a robot with secure connection enabled
+    const auto credentials_it = info_.hardware_parameters.find("credentials_dir");
+    const std::string credentials_dir
+        = credentials_it == info_.hardware_parameters.end() ? "" : credentials_it->second;
 
     try {
-        RCLCPP_INFO(getLogger(), "Connecting to robot %s ...", robot_sn.c_str());
-        robot_ = std::make_unique<flexiv::rdk::Robot>(robot_sn);
+        RCLCPP_INFO(getLogger(), "Connecting to robot %s%s ...", robot_sn.c_str(),
+            credentials_dir.empty() ? "" : " over a secure connection");
+        robot_ = std::make_unique<flexiv::rdk::Robot>(
+            robot_sn, std::vector<std::string> {}, true, false, credentials_dir);
     } catch (const std::exception& e) {
         RCLCPP_FATAL(getLogger(), "Could not connect to robot");
         RCLCPP_FATAL(getLogger(), "%s", e.what());
@@ -636,13 +642,13 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_activate(
         // Manual mode names the operator action instead of surfacing as an RDK exception.
         const auto condition = robot_system_control_->condition();
         const auto policy = ClassifyRecoveryPolicy(condition);
-        if (policy != RecoveryPolicy::NONE) {
-            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
-        }
         if (policy == RecoveryPolicy::SAFETY_LOCKOUT || policy == RecoveryPolicy::WAIT_OPERATOR) {
             RCLCPP_FATAL(
-                getLogger(), "Cannot start: %s", DescribeRobotCondition(condition).c_str());
+                getLogger(), "Cannot start: %s", DescribeStartupCondition(condition).c_str());
             return hardware_interface::CallbackReturn::ERROR;
+        }
+        if (policy != RecoveryPolicy::NONE) {
+            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
         }
 
         // Clear fault on robot server if any
@@ -711,6 +717,23 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_deactivate(
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
+void FlexivHardwareInterface::ReportReducedState()
+{
+    const bool reduced = driver_status_->reduced.load();
+    if (reduced == reduced_reported_) {
+        return;
+    }
+    reduced_reported_ = reduced;
+    if (reduced) {
+        RCLCPP_WARN(getLogger(),
+            "Robot entered reduced state and keeps following the commands under the "
+            "reduced safety limits. Keep joint and Cartesian commands within them, otherwise the "
+            "robot faults.");
+    } else {
+        RCLCPP_INFO(getLogger(), "Robot is back in normal state");
+    }
+}
+
 hardware_interface::return_type FlexivHardwareInterface::read(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/)
 {
@@ -728,6 +751,8 @@ hardware_interface::return_type FlexivHardwareInterface::read(
         RCLCPP_ERROR(getLogger(), "Lost connection with the robot");
         return hardware_interface::return_type::ERROR;
     }
+
+    ReportReducedState();
 
     if (driver_status_->operational.load()) {
         hw_flexiv_robot_states_ = robot_->states();
@@ -765,6 +790,11 @@ hardware_interface::return_type FlexivHardwareInterface::write(
     // and the fault state, and this early return is what guarantees the real-time loop is
     // quiescent for the duration without needing a lock on the hot path.
     if (driver_status_->driver_state.load() != DriverState::READY) {
+        return hardware_interface::return_type::OK;
+    }
+
+    // The F/T sensor is being zeroed for a Cartesian controller start, see zeroing_ft_sensor_
+    if (zeroing_ft_sensor_.load()) {
         return hardware_interface::return_type::OK;
     }
 
@@ -1055,9 +1085,14 @@ hardware_interface::return_type FlexivHardwareInterface::prepare_command_mode_sw
         return hardware_interface::return_type::ERROR;
     }
 
-    // Zeroed right before the Cartesian mode is entered, off the real-time loop
-    if (cartesian_start_requested_ && !ZeroForceTorqueSensor()) {
-        return hardware_interface::return_type::ERROR;
+    // Zeroed right before the Cartesian mode is entered, off the real-time loop. write() streams
+    // nothing meanwhile, until perform_command_mode_switch() is done.
+    if (cartesian_start_requested_) {
+        zeroing_ft_sensor_.store(true);
+        if (!ZeroForceTorqueSensor()) {
+            zeroing_ft_sensor_.store(false);
+            return hardware_interface::return_type::ERROR;
+        }
     }
 
     return hardware_interface::return_type::OK;
@@ -1067,10 +1102,18 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
     const std::vector<std::string>& /*start_interfaces*/,
     const std::vector<std::string>& /*stop_interfaces*/)
 {
+    // However the switch ends, write() may stream again afterwards
+    struct ClearOnExit
+    {
+        std::atomic<bool>& flag;
+        ~ClearOnExit() { flag.store(false); }
+    } clear_zeroing {zeroing_ft_sensor_};
+
     if (cartesian_stop_requested_) {
         cartesian_controller_running_ = false;
+        // The robot resets every Cartesian setting, passive force control included, on the next
+        // mode entry
         StopIfOperational();
-        cartesian_config_node_->DisablePassiveForceControl();
     }
 
     // SwitchMode() stops a moving robot before it changes the mode, so the stop is skipped only

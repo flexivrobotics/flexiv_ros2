@@ -39,6 +39,7 @@ ros2 launch flexiv_test_nodes robot_states_publisher.launch.py robot_sn:=[robot_
 
 - `robot_sn`: Robot serial number (required)
 - `network_interface`: IPv4 address of the local network interface to reach the robot through, e.g. `192.168.2.100` (optional, all interfaces are tried if empty).
+- `credentials_dir`: Folder of the client credentials exported from the robot, for a robot with secure connection enabled (optional, the connection is unsecured if empty).
 - `publish_rate`: Publish rate in Hz (default: 100)
 
 ### 2. Robot States Monitor

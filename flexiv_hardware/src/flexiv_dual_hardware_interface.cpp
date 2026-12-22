@@ -235,11 +235,21 @@ hardware_interface::CallbackReturn FlexivDualHardwareInterface::on_init(
     translations.first = {left_x, left_y, left_z};
     translations.second = {right_x, right_y, right_z};
 
+    // Client credentials exported from each robot, for a robot with secure connection enabled
+    const auto credentials_dir = [this](const std::string& name) {
+        const auto it = info_.hardware_parameters.find(name);
+        return it == info_.hardware_parameters.end() ? std::string() : it->second;
+    };
+    const auto credentials_dirs = std::make_pair(
+        credentials_dir("credentials_dir_left"), credentials_dir("credentials_dir_right"));
+
     try {
-        RCLCPP_INFO(getLogger(), "Connecting to robots %s and %s ...", robot_sn_left.c_str(),
-            robot_sn_right.c_str());
+        RCLCPP_INFO(getLogger(), "Connecting to robots %s%s and %s%s ...", robot_sn_left.c_str(),
+            credentials_dirs.first.empty() ? "" : " (secure)", robot_sn_right.c_str(),
+            credentials_dirs.second.empty() ? "" : " (secure)");
         robot_pair_ = std::make_unique<flexiv::drdk::RobotPair>(
-            std::make_pair(robot_sn_left, robot_sn_right), translations);
+            std::make_pair(robot_sn_left, robot_sn_right), translations,
+            std::vector<std::string> {}, credentials_dirs);
     } catch (const std::exception& e) {
         RCLCPP_FATAL(getLogger(), "Could not connect to robots");
         RCLCPP_FATAL(getLogger(), "%s", e.what());
@@ -889,6 +899,23 @@ hardware_interface::CallbackReturn FlexivDualHardwareInterface::on_deactivate(
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
+void FlexivDualHardwareInterface::ReportReducedState()
+{
+    const bool reduced = driver_status_->reduced.load();
+    if (reduced == reduced_reported_) {
+        return;
+    }
+    reduced_reported_ = reduced;
+    if (reduced) {
+        RCLCPP_WARN(getLogger(),
+            "One or both robots entered reduced state and keep following the commands under the "
+            "reduced safety limits. Keep joint and Cartesian commands within them, otherwise the "
+            "robot faults.");
+    } else {
+        RCLCPP_INFO(getLogger(), "Both robots are back in normal state");
+    }
+}
+
 hardware_interface::return_type FlexivDualHardwareInterface::read(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/)
 {
@@ -903,6 +930,8 @@ hardware_interface::return_type FlexivDualHardwareInterface::read(
         RCLCPP_ERROR(getLogger(), "Lost connection with one or both robots");
         return hardware_interface::return_type::ERROR;
     }
+
+    ReportReducedState();
 
     if (driver_status_->operational.load()) {
         auto robot_states_pair = robot_pair_->states();
@@ -952,6 +981,11 @@ hardware_interface::return_type FlexivDualHardwareInterface::write(
         return hardware_interface::return_type::OK;
     }
 
+    // The F/T sensor is being zeroed for a Cartesian controller start, see zeroing_ft_sensor_
+    if (zeroing_ft_sensor_.load()) {
+        return hardware_interface::return_type::OK;
+    }
+
     interfaces_.ReadCommands();
 
     // Withhold motion until a controller restart has re-synchronized the command buffers. Digital
@@ -979,7 +1013,7 @@ hardware_interface::return_type FlexivDualHardwareInterface::write(
                 if (!robot_pair_->fault()) {
                     withhold_motion(("the robots dropped to " + ControlModeName(mode.first)
                                      + " and " + ControlModeName(mode.second))
-                                        .c_str());
+                            .c_str());
                 }
             } else if (SendMotionCommands(period.seconds())) {
                 // The RDK only warns once real-time commands arrive late too often, it does not
@@ -1046,11 +1080,13 @@ hardware_interface::return_type FlexivDualHardwareInterface::write(
 
 bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
 {
-    const auto any_nan = [](const std::vector<double>& values) {
-        return std::any_of(values.begin(), values.end(), [](double v) { return std::isnan(v); });
+    // A NaN means no command; an infinite one is skipped too, since the RDK rejects it (v1.10)
+    const auto any_non_finite = [](const std::vector<double>& values) {
+        return std::any_of(
+            values.begin(), values.end(), [](double v) { return !std::isfinite(v); });
     };
-    // Velocity control resumes from the measured position after NaN commands
-    if (any_nan(hw_commands_joint_velocities_)) {
+    // Velocity control resumes from the measured position after non-finite commands
+    if (any_non_finite(hw_commands_joint_velocities_)) {
         velocity_targets_ = hw_states_joint_positions_;
     }
 
@@ -1063,7 +1099,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
             auto& pos = map.robot_index == 0 ? target_pos_.first : target_pos_.second;
             const auto& last
                 = map.robot_index == 0 ? last_joint_target_.first : last_joint_target_.second;
-            if (!std::isnan(hw_commands_joint_positions_[i])) {
+            if (std::isfinite(hw_commands_joint_positions_[i])) {
                 pos[map.dof_index] = hw_commands_joint_positions_[i];
             } else {
                 pos[map.dof_index]
@@ -1083,7 +1119,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
                 target_pos_, target_vel_, max_joint_vel_, max_joint_acc_);
         }
     } else if (velocity_controller_running_) {
-        if (!any_nan(hw_commands_joint_velocities_)) {
+        if (!any_non_finite(hw_commands_joint_velocities_)) {
             // The target moves ahead of the robots at the commanded velocity. The velocity is the
             // one to have on arriving at the target, or the feed-forward in a real-time mode.
             AdvanceVelocityTargets(dt);
@@ -1105,7 +1141,7 @@ bool FlexivDualHardwareInterface::SendMotionCommands(double dt)
             robot_pair_->SendJointPosition(
                 target_pos_, target_vel_, max_joint_vel_, max_joint_acc_);
         }
-    } else if (torque_controller_running_ && !any_nan(hw_commands_joint_efforts_)) {
+    } else if (torque_controller_running_ && !any_non_finite(hw_commands_joint_efforts_)) {
         ToDRDKOrderInPlace(hw_commands_joint_efforts_, target_torque_);
         robot_pair_->StreamJointTorque(target_torque_);
         return true;
@@ -1240,9 +1276,14 @@ hardware_interface::return_type FlexivDualHardwareInterface::prepare_command_mod
         return hardware_interface::return_type::ERROR;
     }
 
-    // Zeroed right before the Cartesian mode is entered, off the real-time loop
-    if (cartesian_start_requested_ && !ZeroForceTorqueSensor()) {
-        return hardware_interface::return_type::ERROR;
+    // Zeroed right before the Cartesian mode is entered, off the real-time loop. write() streams
+    // nothing meanwhile, until perform_command_mode_switch() is done.
+    if (cartesian_start_requested_) {
+        zeroing_ft_sensor_.store(true);
+        if (!ZeroForceTorqueSensor()) {
+            zeroing_ft_sensor_.store(false);
+            return hardware_interface::return_type::ERROR;
+        }
     }
 
     return hardware_interface::return_type::OK;
@@ -1252,10 +1293,18 @@ hardware_interface::return_type FlexivDualHardwareInterface::perform_command_mod
     const std::vector<std::string>& start_interfaces,
     const std::vector<std::string>& stop_interfaces)
 {
+    // However the switch ends, write() may stream again afterwards
+    struct ClearOnExit
+    {
+        std::atomic<bool>& flag;
+        ~ClearOnExit() { flag.store(false); }
+    } clear_zeroing {zeroing_ft_sensor_};
+
     if (cartesian_stop_requested_) {
         cartesian_controller_running_ = false;
+        // The robot resets every Cartesian setting, passive force control included, on the next
+        // mode entry
         StopIfOperational();
-        cartesian_config_node_->DisablePassiveForceControl();
     }
 
     // A joint stopped and not restarted in this switch is released. It holds its position: write()

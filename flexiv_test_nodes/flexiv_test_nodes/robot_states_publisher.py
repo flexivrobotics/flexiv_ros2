@@ -22,17 +22,21 @@ from geometry_msgs.msg import PoseStamped, AccelStamped, WrenchStamped
 class RobotStatesPublisher(Node):
     """ROS2 node that publishes Flexiv robot states from RDK to ROS2 topics."""
 
-    def __init__(self, robot_sn: str, network_interface: str = ""):
+    def __init__(
+        self, robot_sn: str, network_interface: str = "", credentials_dir: str = ""
+    ):
         super().__init__("rdk_state_publisher")
 
         # Declare parameters
         self.declare_parameter("robot_sn", robot_sn)
         self.declare_parameter("network_interface", network_interface)
+        self.declare_parameter("credentials_dir", credentials_dir)
         self.declare_parameter("publish_rate", 100)  # Default 100 Hz
 
         # Get parameters
         self.robot_sn = self.get_parameter("robot_sn").value
         self.network_interface = self.get_parameter("network_interface").value
+        self.credentials_dir = self.get_parameter("credentials_dir").value
         self.publish_rate = self.get_parameter("publish_rate").value
 
         self.get_logger().info(
@@ -44,16 +48,23 @@ class RobotStatesPublisher(Node):
             )
         else:
             self.get_logger().info("Using all available network interfaces")
+        if self.credentials_dir:
+            self.get_logger().info(
+                f"Secure connection with the credentials in {self.credentials_dir}"
+            )
         self.get_logger().info(f"Publish rate: {self.publish_rate} Hz")
 
         # Initialize RDK Robot instance
         try:
-            if self.network_interface:
-                # Use specific network interface
-                self.robot = flexivrdk.Robot(self.robot_sn, [self.network_interface])
+            # An empty whitelist uses all available network interfaces
+            whitelist = [self.network_interface] if self.network_interface else []
+            if self.credentials_dir:
+                # Client credentials exported from a robot with secure connection enabled
+                self.robot = flexivrdk.Robot(
+                    self.robot_sn, whitelist, True, False, self.credentials_dir
+                )
             else:
-                # Use all available network interfaces
-                self.robot = flexivrdk.Robot(self.robot_sn)
+                self.robot = flexivrdk.Robot(self.robot_sn, whitelist)
             self.get_logger().info("Successfully connected to robot via RDK")
         except Exception as e:
             self.get_logger().error(f"Failed to connect to robot: {str(e)}")
@@ -258,6 +269,13 @@ def main(args=None):
         help="IPv4 address of the local network interface to reach the robot through "
         "(e.g., 192.168.2.100). Leave empty to try all interfaces.",
     )
+    parser.add_argument(
+        "--credentials-dir",
+        type=str,
+        default="",
+        help="Folder of the client credentials exported from the robot, for a robot "
+        "with secure connection enabled. Leave empty for an unsecured connection.",
+    )
 
     # Parse known args (ROS2 args are handled separately)
     parsed_args, unknown = parser.parse_known_args()
@@ -270,6 +288,7 @@ def main(args=None):
         node = RobotStatesPublisher(
             robot_sn=parsed_args.robot_sn,
             network_interface=parsed_args.network_interface,
+            credentials_dir=parsed_args.credentials_dir,
         )
 
         # Spin the node
