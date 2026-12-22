@@ -130,7 +130,7 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
             if (!robot_->operational()) {
                 // Enable() throws if the E-stop is not released, so report the real cause first.
                 if (!robot_->estop_released()) {
-                    throw std::runtime_error(flexiv_hardware::DescribeRobotCondition(
+                    throw std::runtime_error(flexiv_hardware::DescribeStartupCondition(
                         {robot_->connected(), robot_->operational_status(), false}));
                 }
 
