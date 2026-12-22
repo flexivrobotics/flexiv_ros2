@@ -105,6 +105,17 @@ TEST(OperationalStatus, EstopIsASafetyLockout)
         std::string::npos);
 }
 
+TEST(OperationalStatus, EstopAtStartupIsAFailedStartup)
+{
+    const auto condition = Connected(OperationalStatus::ESTOP_NOT_RELEASED);
+    const auto message = DescribeStartupCondition(condition);
+    EXPECT_NE(message.find("relaunch"), std::string::npos);
+    EXPECT_EQ(message.find("recovery"), std::string::npos);
+    // Other conditions read the same as at runtime
+    const auto manual = Connected(OperationalStatus::IN_MANUAL_MODE);
+    EXPECT_EQ(DescribeStartupCondition(manual), DescribeRobotCondition(manual));
+}
+
 TEST(OperationalStatus, OperatorGatedStates)
 {
     for (const auto status :
