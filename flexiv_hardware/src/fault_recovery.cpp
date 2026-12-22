@@ -31,7 +31,10 @@ RecoveryPolicy ClassifyRecoveryPolicy(const RobotCondition& condition)
     }
 
     switch (condition.operational_status) {
+        // Since RDK v1.10 the robot stays operational in reduced state and accepts all commands,
+        // only under the reduced safety limits.
         case OperationalStatus::READY:
+        case OperationalStatus::IN_REDUCED_STATE:
             // Missing the 1 kHz deadline too often makes the robot reject real-time commands. The
             // robot is still ready, but the condition needs clearing and reporting.
             return condition.reached_timeliness_failure_limit ? RecoveryPolicy::AUTO_RECOVERABLE
@@ -49,7 +52,6 @@ RecoveryPolicy ClassifyRecoveryPolicy(const RobotCondition& condition)
         case OperationalStatus::ESTOP_NOT_RELEASED:
             return RecoveryPolicy::SAFETY_LOCKOUT;
 
-        case OperationalStatus::IN_REDUCED_STATE:
         case OperationalStatus::IN_RECOVERY_STATE:
         case OperationalStatus::IN_MANUAL_MODE:
         case OperationalStatus::IN_AUTO_MODE:
@@ -95,8 +97,13 @@ std::string DescribeRobotCondition(const RobotCondition& condition)
             return "Emergency stop is pressed. Release the E-stop, then retry recovery.";
 
         case OperationalStatus::IN_REDUCED_STATE:
-            return "Robot is in reduced state. Move the TCP back inside the safety plane or "
-                   "restore the safety input.";
+            if (condition.reached_timeliness_failure_limit) {
+                return "Robot missed too many 1 kHz deadlines. Check CPU load and real-time "
+                       "scheduling.";
+            }
+            return "Robot is ready, in reduced state: joint and Cartesian commands beyond the "
+                   "reduced safety limits make it fault. Move the TCP back inside the safety plane "
+                   "or restore the safety input to return to normal state.";
 
         case OperationalStatus::IN_RECOVERY_STATE:
             return "Joint position limit violated. Send the goal with run_auto_recovery: true.";
@@ -111,6 +118,15 @@ std::string DescribeRobotCondition(const RobotCondition& condition)
         default:
             return "Robot status is unknown. Check the robot in Flexiv Elements.";
     }
+}
+
+std::string DescribeStartupCondition(const RobotCondition& condition)
+{
+    if (condition.connected
+        && condition.operational_status == OperationalStatus::ESTOP_NOT_RELEASED) {
+        return "Emergency stop is pressed. Release the E-stop, then relaunch.";
+    }
+    return DescribeRobotCondition(condition);
 }
 
 std::string OperationalStatusName(flexiv::rdk::OperationalStatus status)

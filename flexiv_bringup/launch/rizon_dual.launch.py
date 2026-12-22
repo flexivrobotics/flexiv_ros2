@@ -33,9 +33,11 @@ def generate_launch_description():
     use_fake_hardware_param_name = "use_fake_hardware"
     fake_sensor_commands_param_name = "fake_sensor_commands"
     load_gripper_left_param_name = "load_gripper_left"
-    gripper_name_left_param_name = "gripper_name_left"
+    gripper_type_left_param_name = "gripper_type_left"
+    device_name_left_param_name = "device_name_left"
     load_gripper_right_param_name = "load_gripper_right"
-    gripper_name_right_param_name = "gripper_name_right"
+    gripper_type_right_param_name = "gripper_type_right"
+    device_name_right_param_name = "device_name_right"
     load_mounted_ft_sensor_left_param_name = "load_mounted_ft_sensor_left"
     load_mounted_ft_sensor_right_param_name = "load_mounted_ft_sensor_right"
     kinematics_params_file_left_param_name = "kinematics_params_file_left"
@@ -112,6 +114,22 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "credentials_dir_left",
+            default_value="",
+            description="Folder of the client credentials exported from the left robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir_right",
+            default_value="",
+            description="Folder of the client credentials exported from the right robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             "withhold_on_timeliness_failure",
             default_value="true",
             description="With rdk_realtime_mode, withhold motion until the controller is restarted once real-time commands arrive late too often. false only warns and keeps streaming, as the RDK does. Options: true, false",
@@ -158,13 +176,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             load_gripper_left_param_name,
             default_value="false",
-            description="Flag to load the Flexiv Grav gripper as the end-effector of the left robot.",
+            description="Flag to load the gripper selected by gripper_type_left as the end-effector of the left robot.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            gripper_name_left_param_name,
+            gripper_type_left_param_name,
+            default_value="Grav",
+            description="Type of the left gripper model, see flexiv_description/config/gripper_types.yaml",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            device_name_left_param_name,
             default_value="Flexiv-GN01",
             description="Full name of the left gripper to be controlled, can be found in Flexiv Elements -> Settings -> Device",
         )
@@ -174,13 +200,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             load_gripper_right_param_name,
             default_value="false",
-            description="Flag to load the Flexiv Grav gripper as the end-effector of the right robot.",
+            description="Flag to load the gripper selected by gripper_type_right as the end-effector of the right robot.",
         )
     )
 
     declared_arguments.append(
         DeclareLaunchArgument(
-            gripper_name_right_param_name,
+            gripper_type_right_param_name,
+            default_value="Grav",
+            description="Type of the right gripper model, see flexiv_description/config/gripper_types.yaml",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            device_name_right_param_name,
             default_value="Flexiv-GN01",
             description="Full name of the right gripper to be controlled, can be found in Flexiv Elements -> Settings -> Device",
         )
@@ -233,9 +267,11 @@ def generate_launch_description():
     use_fake_hardware = LaunchConfiguration(use_fake_hardware_param_name)
     fake_sensor_commands = LaunchConfiguration(fake_sensor_commands_param_name)
     load_gripper_left = LaunchConfiguration(load_gripper_left_param_name)
-    gripper_name_left = LaunchConfiguration(gripper_name_left_param_name)
+    gripper_type_left = LaunchConfiguration(gripper_type_left_param_name)
+    device_name_left = LaunchConfiguration(device_name_left_param_name)
     load_gripper_right = LaunchConfiguration(load_gripper_right_param_name)
-    gripper_name_right = LaunchConfiguration(gripper_name_right_param_name)
+    gripper_type_right = LaunchConfiguration(gripper_type_right_param_name)
+    device_name_right = LaunchConfiguration(device_name_right_param_name)
     load_mounted_ft_sensor_left = LaunchConfiguration(
         load_mounted_ft_sensor_left_param_name
     )
@@ -345,14 +381,14 @@ def generate_launch_description():
                 "load_gripper_left:=",
                 load_gripper_left,
                 " ",
-                "gripper_name_left:=",
-                gripper_name_left,
+                "gripper_type_left:=",
+                gripper_type_left,
                 " ",
                 "load_gripper_right:=",
                 load_gripper_right,
                 " ",
-                "gripper_name_right:=",
-                gripper_name_right,
+                "gripper_type_right:=",
+                gripper_type_right,
                 " ",
                 "load_mounted_ft_sensor_left:=",
                 load_mounted_ft_sensor_left,
@@ -370,6 +406,24 @@ def generate_launch_description():
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir_left:='",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' else ''",
+                    ]
+                ),
+                PythonExpression(
+                    [
+                        "\"credentials_dir_right:='",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' else ''",
+                    ]
+                ),
                 "use_fake_hardware:=",
                 use_fake_hardware,
                 " ",
@@ -529,7 +583,8 @@ def generate_launch_description():
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn_left,
-            "gripper_name": gripper_name_left,
+            "credentials_dir": LaunchConfiguration("credentials_dir_left"),
+            "device_name": device_name_left,
             "use_lite_rdk": "true",
         }.items(),
     )
@@ -551,7 +606,8 @@ def generate_launch_description():
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn_right,
-            "gripper_name": gripper_name_right,
+            "credentials_dir": LaunchConfiguration("credentials_dir_right"),
+            "device_name": device_name_right,
             "use_lite_rdk": "true",
         }.items(),
     )
