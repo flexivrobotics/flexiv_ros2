@@ -717,6 +717,23 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_deactivate(
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
+void FlexivHardwareInterface::ReportReducedState()
+{
+    const bool reduced = driver_status_->reduced.load();
+    if (reduced == reduced_reported_) {
+        return;
+    }
+    reduced_reported_ = reduced;
+    if (reduced) {
+        RCLCPP_WARN(getLogger(),
+            "Robot entered reduced state and keeps following the commands under the "
+            "reduced safety limits. Keep joint and Cartesian commands within them, otherwise the "
+            "robot faults.");
+    } else {
+        RCLCPP_INFO(getLogger(), "Robot is back in normal state");
+    }
+}
+
 hardware_interface::return_type FlexivHardwareInterface::read(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/)
 {
@@ -734,6 +751,8 @@ hardware_interface::return_type FlexivHardwareInterface::read(
         RCLCPP_ERROR(getLogger(), "Lost connection with the robot");
         return hardware_interface::return_type::ERROR;
     }
+
+    ReportReducedState();
 
     if (driver_status_->operational.load()) {
         hw_flexiv_robot_states_ = robot_->states();
