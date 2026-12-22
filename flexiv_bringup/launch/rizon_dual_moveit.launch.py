@@ -176,6 +176,24 @@ def launch_setup(context):
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir_left:='",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' else ''",
+                    ]
+                ),
+                PythonExpression(
+                    [
+                        "\"credentials_dir_right:='",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' else ''",
+                    ]
+                ),
                 "use_fake_hardware:=",
                 use_fake_hardware,
                 " ",
@@ -433,6 +451,7 @@ def launch_setup(context):
         ),
         launch_arguments={
             "robot_sn": robot_sn_left,
+            "credentials_dir": LaunchConfiguration("credentials_dir_left"),
             "device_name": device_name_left,
             "gripper_node_name": "left_gripper_node",
             "use_lite_rdk": "true",
@@ -456,6 +475,7 @@ def launch_setup(context):
         ),
         launch_arguments={
             "robot_sn": robot_sn_right,
+            "credentials_dir": LaunchConfiguration("credentials_dir_right"),
             "device_name": device_name_right,
             "gripper_node_name": "right_gripper_node",
             "use_lite_rdk": "true",
@@ -679,6 +699,22 @@ def generate_launch_description():
             default_value="false",
             description="Use the real-time RDK modes for the joint position, velocity and Cartesian interfaces, streamed at the controller manager rate. Requires a low-latency host. Options: true, false",
             choices=["true", "false"],
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir_left",
+            default_value="",
+            description="Folder of the client credentials exported from the left robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir_right",
+            default_value="",
+            description="Folder of the client credentials exported from the right robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
         )
     )
 

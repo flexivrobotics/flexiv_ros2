@@ -83,6 +83,14 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "credentials_dir",
+            default_value="",
+            description="Folder of the client credentials exported from the robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             "withhold_on_timeliness_failure",
             default_value="true",
             description="With rdk_realtime_mode, withhold motion until the controller is restarted once real-time commands arrive late too often. false only warns and keeps streaming, as the RDK does. Options: true, false",
@@ -230,6 +238,15 @@ def generate_launch_description():
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir:='",
+                        LaunchConfiguration("credentials_dir"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir"),
+                        "' else ''",
+                    ]
+                ),
                 "load_gripper:=",
                 load_gripper,
                 " ",
@@ -352,6 +369,7 @@ def generate_launch_description():
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn,
+            "credentials_dir": LaunchConfiguration("credentials_dir"),
             "device_name": device_name,
             "use_lite_rdk": "true",
         }.items(),

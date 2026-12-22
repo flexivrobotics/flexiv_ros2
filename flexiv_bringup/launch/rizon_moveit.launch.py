@@ -103,6 +103,15 @@ def launch_setup(context):
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir:='",
+                        LaunchConfiguration("credentials_dir"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir"),
+                        "' else ''",
+                    ]
+                ),
                 "load_gripper:=",
                 load_gripper,
                 " ",
@@ -328,6 +337,7 @@ def launch_setup(context):
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn,
+            "credentials_dir": LaunchConfiguration("credentials_dir"),
             "device_name": device_name,
             "use_lite_rdk": "true",
         }.items(),
@@ -474,6 +484,14 @@ def generate_launch_description():
             default_value="false",
             description="Use the real-time RDK modes for the joint position, velocity and Cartesian interfaces, streamed at the controller manager rate. Requires a low-latency host. Options: true, false",
             choices=["true", "false"],
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir",
+            default_value="",
+            description="Folder of the client credentials exported from the robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
         )
     )
 
