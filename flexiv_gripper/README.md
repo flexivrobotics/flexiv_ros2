@@ -34,6 +34,7 @@ All names are relative to the node, `flexiv_gripper_node` by default.
 | `gripper_name` | `""` | Deprecated alias of `device_name`; overrides it when set |
 | `tool_name` | `device_name` | Robot tool to switch to, as listed in Flexiv Elements -> Settings -> Tool, when it is named differently from the gripper |
 | `use_lite_rdk` | `false` | Use a lite RDK instance alongside the robot driver |
+| `credentials_dir` | `""` | Folder of the client credentials exported from the robot, for a robot with secure connection enabled; empty connects unsecured |
 | `gripper_joint_names` | `[finger_width_joint]` | Joint name published on `~/gripper_joint_states`; prefix it to match the URDF |
 | `default_velocity` | `0.1` | Finger velocity when none is given [m/s] |
 | `default_max_force` | `20.0` | Force limit when none is given [N] |

@@ -46,6 +46,14 @@ def generate_launch_description():
         )
     )
 
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir",
+            default_value="",
+            description="Folder of the client credentials exported from the robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
     # Initialize arguments
     robot_sn = LaunchConfiguration(robot_sn_param_name)
     robot_type = LaunchConfiguration(robot_type_param_name)
@@ -62,6 +70,7 @@ def generate_launch_description():
                 "robot_type": robot_type,
                 "target_filename": target_filename,
                 "template_filename": template_filename,
+                "credentials_dir": LaunchConfiguration("credentials_dir"),
             }
         ],
         output="screen",

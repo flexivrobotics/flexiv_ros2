@@ -35,6 +35,17 @@ In a real-time mode the robot tracks each command directly, without its motion g
 - A command arriving late counts as a timeliness failure. Past the RDK limit (2 % within one second) the RDK only logs a warning per command and keeps tracking, so the driver stops streaming itself: motion is withheld until the controller is restarted, the same as after an [interruption](#step-3-restoring-a-control-mode). Run on a PREEMPT_RT kernel with the controller manager at real-time priority.
 - `withhold_on_timeliness_failure:=false` (default `true`) makes the driver only log a warning each time the limit is reached and keep streaming, but the robot tracking performance may degrade.
 
+## Secure connection
+
+On a robot with secure connection enabled (robot software v3.12 or later, Flexiv Elements ->
+Settings -> Remote mode), the robot only accepts RDK clients that present client credentials it
+issued, and all traffic is authenticated and encrypted. Export the client credentials there, copy
+the folder to this computer, and pass it as the `credentials_dir` hardware parameter (xacro and
+launch argument of the same name). Dual robot setups take one folder per robot,
+`credentials_dir_left` and `credentials_dir_right`. When empty, the default, the connection is
+unsecured. The folder holds a private key, so keep it readable by its owner only. See the RDK's
+[SECURITY.md](https://github.com/flexivrobotics/flexiv_rdk/blob/v1.10/SECURITY.md).
+
 ## Error recovery
 
 A fault stops the robot and drops it to `IDLE` control mode. The driver detects this, withholds all

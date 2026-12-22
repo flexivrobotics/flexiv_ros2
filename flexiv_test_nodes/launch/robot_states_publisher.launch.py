@@ -10,6 +10,11 @@ Example usage:
         robot_sn:=Rizon4s-123456 \
         network_interface:=192.168.2.100
 
+    # Robot with secure connection enabled, using its exported client credentials:
+    ros2 launch flexiv_test_nodes robot_states_publisher.launch.py \
+        robot_sn:=Rizon4s-123456 \
+        credentials_dir:=/path/to/credentials
+
     # Custom publish rate:
     ros2 launch flexiv_test_nodes robot_states_publisher.launch.py \
         robot_sn:=Rizon4s-123456 \
@@ -39,6 +44,13 @@ def generate_launch_description():
         "through (e.g., 192.168.2.100), not its name. Leave empty to try all interfaces.",
     )
 
+    credentials_dir_arg = DeclareLaunchArgument(
+        "credentials_dir",
+        default_value="",
+        description="Folder of the client credentials exported from the robot, for a robot "
+        "with secure connection enabled. Leave empty for an unsecured connection.",
+    )
+
     publish_rate_arg = DeclareLaunchArgument(
         "publish_rate",
         default_value="100",
@@ -55,6 +67,7 @@ def generate_launch_description():
             {
                 "robot_sn": LaunchConfiguration("robot_sn"),
                 "network_interface": LaunchConfiguration("network_interface"),
+                "credentials_dir": LaunchConfiguration("credentials_dir"),
                 "publish_rate": LaunchConfiguration("publish_rate"),
             }
         ],
@@ -63,6 +76,8 @@ def generate_launch_description():
             LaunchConfiguration("robot_sn"),
             "--network-interface",
             LaunchConfiguration("network_interface"),
+            "--credentials-dir",
+            LaunchConfiguration("credentials_dir"),
         ],
     )
 
@@ -70,6 +85,7 @@ def generate_launch_description():
         [
             robot_sn_arg,
             network_interface_arg,
+            credentials_dir_arg,
             publish_rate_arg,
             robot_states_publisher_node,
         ]

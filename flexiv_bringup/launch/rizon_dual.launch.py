@@ -114,6 +114,22 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "credentials_dir_left",
+            default_value="",
+            description="Folder of the client credentials exported from the left robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "credentials_dir_right",
+            default_value="",
+            description="Folder of the client credentials exported from the right robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             "withhold_on_timeliness_failure",
             default_value="true",
             description="With rdk_realtime_mode, withhold motion until the controller is restarted once real-time commands arrive late too often. false only warns and keeps streaming, as the RDK does. Options: true, false",
@@ -390,6 +406,24 @@ def generate_launch_description():
                 "withhold_on_timeliness_failure:=",
                 withhold_on_timeliness_failure,
                 " ",
+                PythonExpression(
+                    [
+                        "\"credentials_dir_left:='",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_left"),
+                        "' else ''",
+                    ]
+                ),
+                PythonExpression(
+                    [
+                        "\"credentials_dir_right:='",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' \" if '",
+                        LaunchConfiguration("credentials_dir_right"),
+                        "' else ''",
+                    ]
+                ),
                 "use_fake_hardware:=",
                 use_fake_hardware,
                 " ",
@@ -580,6 +614,7 @@ def generate_launch_description():
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn_left,
+            "credentials_dir": LaunchConfiguration("credentials_dir_left"),
             "device_name": device_name_left,
             "use_lite_rdk": "true",
         }.items(),
@@ -602,6 +637,7 @@ def generate_launch_description():
                 "finger_width_joint]",
             ],
             "robot_sn": robot_sn_right,
+            "credentials_dir": LaunchConfiguration("credentials_dir_right"),
             "device_name": device_name_right,
             "use_lite_rdk": "true",
         }.items(),

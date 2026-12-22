@@ -141,6 +141,8 @@ int main(int argc, char** argv)
     auto template_filename = node->declare_parameter<std::string>("template_filename", "");
     const auto whitelist = node->declare_parameter<std::vector<std::string>>(
         "network_interface_whitelist", std::vector<std::string> {});
+    // Client credentials exported from the robot, for a robot with secure connection enabled
+    const auto credentials_dir = node->declare_parameter<std::string>("credentials_dir", "");
 
     if (robot_sn.empty()) {
         RCLCPP_ERROR(logger, "Parameter [robot_sn] is required, e.g. Rizon4s-123456");
@@ -165,7 +167,7 @@ int main(int argc, char** argv)
         }
 
         RCLCPP_INFO(logger, "Connecting to robot [%s]...", robot_sn.c_str());
-        flexiv::rdk::Robot robot(robot_sn, whitelist);
+        flexiv::rdk::Robot robot(robot_sn, whitelist, true, false, credentials_dir);
         const auto info = robot.info();
         RCLCPP_INFO(logger, "Connected to [%s], model [%s], software [%s], license [%s]",
             info.serial_num.c_str(), info.model_name.c_str(), info.software_ver.c_str(),

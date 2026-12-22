@@ -21,6 +21,11 @@
   <xacro:arg name="rdk_realtime_mode" default="false" />
   <!-- Withhold motion when real-time commands arrive late too often, or only warn as the RDK does -->
   <xacro:arg name="withhold_on_timeliness_failure" default="true" />
+  <!-- Folder of the client credentials exported from a robot with secure connection enabled.
+       Empty connects unsecured. One per robot for the paired types. -->
+  <xacro:arg name="credentials_dir" default="" />
+  <xacro:arg name="credentials_dir_left" default="" />
+  <xacro:arg name="credentials_dir_right" default="" />
   <xacro:arg name="use_fake_hardware" default="false" />
   <xacro:arg name="fake_sensor_commands" default="false" />
   <xacro:arg name="initial_positions_file" default="" />
@@ -83,6 +88,7 @@
         rdk_control_mode="$(arg rdk_control_mode)"
         rdk_realtime_mode="$(arg rdk_realtime_mode)"
         withhold_on_timeliness_failure="$(arg withhold_on_timeliness_failure)"
+        credentials_dir="$(arg credentials_dir)"
         use_fake_hardware="$(arg use_fake_hardware)"
         fake_sensor_commands="$(arg fake_sensor_commands)"
         initial_positions_file="${init_file}"
@@ -104,6 +110,8 @@
         rdk_control_mode="$(arg rdk_control_mode)"
         rdk_realtime_mode="$(arg rdk_realtime_mode)"
         withhold_on_timeliness_failure="$(arg withhold_on_timeliness_failure)"
+        credentials_dir_left="$(arg credentials_dir_left)"
+        credentials_dir_right="$(arg credentials_dir_right)"
         use_fake_hardware="$(arg use_fake_hardware)"
         fake_sensor_commands="$(arg fake_sensor_commands)"
         initial_positions_file_left="${cfg}/${arm_left}/initial_positions.yaml"

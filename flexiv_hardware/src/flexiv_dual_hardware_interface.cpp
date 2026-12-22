@@ -235,11 +235,21 @@ hardware_interface::CallbackReturn FlexivDualHardwareInterface::on_init(
     translations.first = {left_x, left_y, left_z};
     translations.second = {right_x, right_y, right_z};
 
+    // Client credentials exported from each robot, for a robot with secure connection enabled
+    const auto credentials_dir = [this](const std::string& name) {
+        const auto it = info_.hardware_parameters.find(name);
+        return it == info_.hardware_parameters.end() ? std::string() : it->second;
+    };
+    const auto credentials_dirs = std::make_pair(
+        credentials_dir("credentials_dir_left"), credentials_dir("credentials_dir_right"));
+
     try {
-        RCLCPP_INFO(getLogger(), "Connecting to robots %s and %s ...", robot_sn_left.c_str(),
-            robot_sn_right.c_str());
+        RCLCPP_INFO(getLogger(), "Connecting to robots %s%s and %s%s ...", robot_sn_left.c_str(),
+            credentials_dirs.first.empty() ? "" : " (secure)", robot_sn_right.c_str(),
+            credentials_dirs.second.empty() ? "" : " (secure)");
         robot_pair_ = std::make_unique<flexiv::drdk::RobotPair>(
-            std::make_pair(robot_sn_left, robot_sn_right), translations);
+            std::make_pair(robot_sn_left, robot_sn_right), translations,
+            std::vector<std::string> {}, credentials_dirs);
     } catch (const std::exception& e) {
         RCLCPP_FATAL(getLogger(), "Could not connect to robots");
         RCLCPP_FATAL(getLogger(), "%s", e.what());
