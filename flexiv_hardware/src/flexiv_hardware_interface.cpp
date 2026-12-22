@@ -792,6 +792,11 @@ hardware_interface::return_type FlexivHardwareInterface::write(
         return hardware_interface::return_type::OK;
     }
 
+    // The F/T sensor is being zeroed for a Cartesian controller start, see zeroing_ft_sensor_
+    if (zeroing_ft_sensor_.load()) {
+        return hardware_interface::return_type::OK;
+    }
+
     // Withhold motion until a controller restart has re-synchronized the command buffers.
     if (driver_status_->commands_synchronized.load()) {
         // A fault is picked up by read() and recovered as usual. Anything else stops streaming
@@ -1072,9 +1077,14 @@ hardware_interface::return_type FlexivHardwareInterface::prepare_command_mode_sw
         return hardware_interface::return_type::ERROR;
     }
 
-    // Zeroed right before the Cartesian mode is entered, off the real-time loop
-    if (cartesian_start_requested_ && !ZeroForceTorqueSensor()) {
-        return hardware_interface::return_type::ERROR;
+    // Zeroed right before the Cartesian mode is entered, off the real-time loop. write() streams
+    // nothing meanwhile, until perform_command_mode_switch() is done.
+    if (cartesian_start_requested_) {
+        zeroing_ft_sensor_.store(true);
+        if (!ZeroForceTorqueSensor()) {
+            zeroing_ft_sensor_.store(false);
+            return hardware_interface::return_type::ERROR;
+        }
     }
 
     return hardware_interface::return_type::OK;
@@ -1084,6 +1094,13 @@ hardware_interface::return_type FlexivHardwareInterface::perform_command_mode_sw
     const std::vector<std::string>& /*start_interfaces*/,
     const std::vector<std::string>& /*stop_interfaces*/)
 {
+    // However the switch ends, write() may stream again afterwards
+    struct ClearOnExit
+    {
+        std::atomic<bool>& flag;
+        ~ClearOnExit() { flag.store(false); }
+    } clear_zeroing {zeroing_ft_sensor_};
+
     if (cartesian_stop_requested_) {
         cartesian_controller_running_ = false;
         // The robot resets every Cartesian setting, passive force control included, on the next
