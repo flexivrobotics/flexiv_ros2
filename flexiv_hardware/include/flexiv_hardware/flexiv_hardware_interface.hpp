@@ -120,6 +120,13 @@ private:
     bool WaitUntilOperational(std::chrono::seconds timeout);
 
     /**
+     * @brief Log each switch between normal and reduced state. Since RDK v1.10 the robot stays
+     * operational in reduced state and keeps following the commands, so the operator has to slow
+     * them down to within the reduced safety limits.
+     */
+    void ReportReducedState();
+
+    /**
      * @brief Set the joint command buffers to hold the currently measured position, so that
      * resuming control cannot apply a stale command.
      */
@@ -212,6 +219,12 @@ private:
     // Whether the timeliness failure flag has been seen clear since the last controller start. The
     // RDK flag does not decay while nothing is streamed, so a restart begins with it still raised.
     bool timeliness_clear_since_sync_ = false;
+    // Whether entering reduced state has been reported, so that each switch is logged once
+    bool reduced_reported_ = false;
+    // Set while prepare_command_mode_switch() zeros the F/T sensor for a Cartesian controller start
+    // and until the switch is performed. Zeroing takes the robot out of the mode of the controller
+    // being stopped, which write() would otherwise report as the robot dropping out of it.
+    std::atomic<bool> zeroing_ft_sensor_ {false};
 
     // Joint states
     std::vector<double> hw_states_joint_positions_;

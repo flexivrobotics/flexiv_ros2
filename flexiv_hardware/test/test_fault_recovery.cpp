@@ -72,6 +72,17 @@ TEST(OperationalStatus, TimelinessFailureOnAReadyRobotIsRecoverable)
     EXPECT_NE(DescribeRobotCondition(condition).find("1 kHz"), std::string::npos);
 }
 
+TEST(OperationalStatus, ReducedStateIsOperational)
+{
+    // Since RDK v1.10 the robot stays operational in reduced state
+    RobotCondition condition = Connected(OperationalStatus::IN_REDUCED_STATE);
+    EXPECT_EQ(ClassifyRecoveryPolicy(condition), RecoveryPolicy::NONE);
+    EXPECT_NE(DescribeRobotCondition(condition).find("reduced safety limits"), std::string::npos);
+
+    condition.reached_timeliness_failure_limit = true;
+    EXPECT_EQ(ClassifyRecoveryPolicy(condition), RecoveryPolicy::AUTO_RECOVERABLE);
+}
+
 TEST(OperationalStatus, FaultsAreAutoRecoverable)
 {
     EXPECT_EQ(ClassifyRecoveryPolicy(Connected(OperationalStatus::MINOR_FAULT)),
@@ -105,11 +116,22 @@ TEST(OperationalStatus, EstopIsASafetyLockout)
         std::string::npos);
 }
 
+TEST(OperationalStatus, EstopAtStartupIsAFailedStartup)
+{
+    const auto condition = Connected(OperationalStatus::ESTOP_NOT_RELEASED);
+    const auto message = DescribeStartupCondition(condition);
+    EXPECT_NE(message.find("relaunch"), std::string::npos);
+    EXPECT_EQ(message.find("recovery"), std::string::npos);
+    // Other conditions read the same as at runtime
+    const auto manual = Connected(OperationalStatus::IN_MANUAL_MODE);
+    EXPECT_EQ(DescribeStartupCondition(manual), DescribeRobotCondition(manual));
+}
+
 TEST(OperationalStatus, OperatorGatedStates)
 {
-    for (const auto status : {OperationalStatus::IN_REDUCED_STATE,
-             OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
-             OperationalStatus::IN_AUTO_MODE, OperationalStatus::UNKNOWN}) {
+    for (const auto status :
+        {OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
+            OperationalStatus::IN_AUTO_MODE, OperationalStatus::UNKNOWN}) {
         EXPECT_EQ(ClassifyRecoveryPolicy(Connected(status)), RecoveryPolicy::WAIT_OPERATOR)
             << "status " << OperationalStatusName(status);
     }
@@ -170,12 +192,11 @@ TEST(DriverStateDerivation, EstopIsALockoutNotAPlainFault)
 
 TEST(DriverStateDerivation, EveryOtherNonOperationalConditionIsAFault)
 {
-    for (const auto operational_status :
-        {OperationalStatus::NOT_ENABLED, OperationalStatus::MINOR_FAULT,
-            OperationalStatus::CRITICAL_FAULT, OperationalStatus::IN_REDUCED_STATE,
-            OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
-            OperationalStatus::IN_AUTO_MODE, OperationalStatus::BOOTING,
-            OperationalStatus::RELEASING_BRAKE, OperationalStatus::UNKNOWN}) {
+    for (const auto operational_status : {OperationalStatus::NOT_ENABLED,
+             OperationalStatus::MINOR_FAULT, OperationalStatus::CRITICAL_FAULT,
+             OperationalStatus::IN_RECOVERY_STATE, OperationalStatus::IN_MANUAL_MODE,
+             OperationalStatus::IN_AUTO_MODE, OperationalStatus::BOOTING,
+             OperationalStatus::RELEASING_BRAKE, OperationalStatus::UNKNOWN}) {
         DriverStatus status;
         SetLatchedCondition(status, true, false, operational_status);
         EXPECT_EQ(status.DeriveDriverState(), DriverState::FAULT)

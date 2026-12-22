@@ -35,6 +35,17 @@ In a real-time mode the robot tracks each command directly, without its motion g
 - A command arriving late counts as a timeliness failure. Past the RDK limit (2 % within one second) the RDK only logs a warning per command and keeps tracking, so the driver stops streaming itself: motion is withheld until the controller is restarted, the same as after an [interruption](#step-3-restoring-a-control-mode). Run on a PREEMPT_RT kernel with the controller manager at real-time priority.
 - `withhold_on_timeliness_failure:=false` (default `true`) makes the driver only log a warning each time the limit is reached and keep streaming, but the robot tracking performance may degrade.
 
+## Secure connection
+
+On a robot with secure connection enabled (robot software v3.12 or later, Flexiv Elements ->
+Settings -> Remote mode), the robot only accepts RDK clients that present client credentials it
+issued, and all traffic is authenticated and encrypted. Export the client credentials there, copy
+the folder to this computer, and pass it as the `credentials_dir` hardware parameter (xacro and
+launch argument of the same name). Dual robot setups take one folder per robot,
+`credentials_dir_left` and `credentials_dir_right`. When empty, the default, the connection is
+unsecured. The folder holds a private key, so keep it readable by its owner only. See the RDK's
+[SECURITY.md](https://github.com/flexivrobotics/flexiv_rdk/blob/v1.10/SECURITY.md).
+
 ## Error recovery
 
 A fault stops the robot and drops it to `IDLE` control mode. The driver detects this, withholds all
@@ -178,7 +189,9 @@ Each robot exports these interfaces under `<prefix>tcp`, with the same prefix as
 | `cartesian_wrench_{fx,fy,fz,mx,my,mz}`   | command | Target wrench in the force control frame, tracked on force-controlled axes only |
 | `cartesian_velocity_{vx,vy,vz,wx,wy,wz}` | command | Target TCP velocity in world frame, 0 is the most robust |
 
-The target wrench is the wrench sensed at the TCP, not the one it exerts: `f_z = +5 N` in world frame moves the TCP down until the sensed force is +5 N.
+The target wrench is the wrench sensed at the TCP, not the one it exerts: `f_z = +5 N` moves the TCP along -Z of the force control frame until the sensed force is +5 N. With a `WORLD` force control frame that is down. Since RDK v1.10 the force control frame is the TCP frame (`TCP_ONLINE`) unless set otherwise, so set `WORLD` explicitly to push down along world Z.
+
+Only the target pose and velocity are in the world frame. The target wrench, the Cartesian impedance, the maximum contact wrench and the force-controlled axes with their velocity limit all act along the axes of the force control frame.
 
 The settings are services, one per RDK call, namespaced like the recovery interface. For `Rizon4-123456`, the first service is `/Rizon4_123456/flexiv_cartesian_motion_force_config_node/set_cartesian_impedance`.
 
@@ -189,7 +202,7 @@ The settings are services, one per RDK call, namespaced like the recovery interf
 | `SetNullSpacePosture()`    | `~/set_null_space_posture`      | `[RobotInfo::q_min, RobotInfo::q_max]`, one per joint in URDF order |
 | `SetNullSpaceObjectives()` | `~/set_null_space_objectives`   | `[0, 1]`, `[0, 1]`, `[0.1, 1]` |
 | `SetForceControlAxis()`    | `~/set_force_control_axis`      | `max_linear_vel` in `[0.005, 2.0]` m/s |
-| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD` or `TCP` |
+| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD`, `TCP_ONLINE` (rotates with the TCP, the default) or `TCP_START` (TCP at the call, then fixed); only the orientation of `t_in_root` is used |
 | `SetPassiveForceControl()` | `~/set_passive_force_control`   | – |
 | Motion limits              | `~/set_cartesian_motion_limits` | `> 0`, defaults 0.5 m/s, 1.0 rad/s, 2.0 m/s², 5.0 rad/s²; non-real-time mode only |
 
@@ -202,7 +215,9 @@ ros2 service call /Rizon4_123456/flexiv_cartesian_motion_force_config_node/set_f
 Notes:
 - The force/torque sensor is zeroed every time the controller starts, so nothing may be in contact with the robot then.
 - A joint controller and the Cartesian controller cannot run at the same time.
-- Passive force control is disabled again when the controller stops.
+- The settings are only accepted while the controller runs, and every start begins from the robot's defaults, including the force control frame, which is reset to the TCP frame.
+- Force-controlling a rotational axis (Rx, Ry or Rz) needs a 6-axis F/T sensor at the flange and no maximum contact moment set. The robot only checks this when it applies the setting, and faults if either is not met.
+- The force control frame and passive force control are only accepted while no axis is force-controlled, i.e. before `set_force_control_axis`.
 - The maximum contact wrench only limits motion-controlled axes, and cannot be enabled while a rotational axis is force-controlled.
 
 ### Dual robot setups

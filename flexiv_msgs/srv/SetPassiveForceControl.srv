@@ -1,6 +1,7 @@
 # Enable or disable passive (open-loop) force control for the Cartesian motion-force control mode.
-# Active (closed-loop) force control is the default. Only accepted while the robot is idle, i.e.
-# before the Cartesian motion-force controller is started, and disabled again when it stops.
+# Active (closed-loop) force control is the default. Only accepted while the Cartesian
+# motion-force controller is running and force control is disabled on every axis, i.e. before
+# set_force_control_axis. Disabled again on every start of the controller.
 
 # One entry per robot, left first
 bool[] enabled
