@@ -347,7 +347,9 @@ private:
     bool was_ready_ = false;
 
     /** Set while perform_command_mode_switch() runs, which the controller manager calls outside
-     * the control loop: the claims change and SwitchMode() blocks while read()/write() go on. */
+     * the control loop: the claims change and SwitchMode() blocks while read()/write() go on. A
+     * Cartesian controller start sets it already in prepare_command_mode_switch(), whose F/T
+     * sensor zeroing takes the robot out of the running controller's mode. */
     std::atomic<bool> mode_switch_in_progress_ {false};
 
     // Map from RDK joint index to ROS joint index
