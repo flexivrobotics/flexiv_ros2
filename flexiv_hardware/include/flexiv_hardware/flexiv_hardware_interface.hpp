@@ -200,6 +200,10 @@ private:
     bool timeliness_clear_since_sync_ = false;
     // Whether entering reduced state has been reported, so that each switch is logged once
     bool reduced_reported_ = false;
+    // Set while prepare_command_mode_switch() zeros the F/T sensor for a Cartesian controller start
+    // and until the switch is performed. Zeroing takes the robot out of the mode of the controller
+    // being stopped, which write() would otherwise report as the robot dropping out of it.
+    std::atomic<bool> zeroing_ft_sensor_ {false};
 
     // Joint states
     std::vector<double> hw_states_joint_positions_;
