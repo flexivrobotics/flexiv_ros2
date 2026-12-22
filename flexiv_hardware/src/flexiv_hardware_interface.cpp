@@ -642,13 +642,13 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_activate(
         // Manual mode names the operator action instead of surfacing as an RDK exception.
         const auto condition = robot_system_control_->condition();
         const auto policy = ClassifyRecoveryPolicy(condition);
-        if (policy != RecoveryPolicy::NONE) {
-            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
-        }
         if (policy == RecoveryPolicy::SAFETY_LOCKOUT || policy == RecoveryPolicy::WAIT_OPERATOR) {
             RCLCPP_FATAL(
-                getLogger(), "Cannot start: %s", DescribeRobotCondition(condition).c_str());
+                getLogger(), "Cannot start: %s", DescribeStartupCondition(condition).c_str());
             return hardware_interface::CallbackReturn::ERROR;
+        }
+        if (policy != RecoveryPolicy::NONE) {
+            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
         }
 
         // Clear fault on robot server if any
