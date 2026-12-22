@@ -277,10 +277,16 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/)
 {
     const std::string robot_sn = info_.hardware_parameters.at("robot_sn");
+    // Client credentials exported from the robot, for a robot with secure connection enabled
+    const auto credentials_it = info_.hardware_parameters.find("credentials_dir");
+    const std::string credentials_dir
+        = credentials_it == info_.hardware_parameters.end() ? "" : credentials_it->second;
 
     try {
-        RCLCPP_INFO(getLogger(), "Connecting to robot %s ...", robot_sn.c_str());
-        robot_ = std::make_unique<flexiv::rdk::Robot>(robot_sn);
+        RCLCPP_INFO(getLogger(), "Connecting to robot %s%s ...", robot_sn.c_str(),
+            credentials_dir.empty() ? "" : " over a secure connection");
+        robot_ = std::make_unique<flexiv::rdk::Robot>(
+            robot_sn, std::vector<std::string> {}, true, false, credentials_dir);
     } catch (const std::exception& e) {
         RCLCPP_FATAL(getLogger(), "Could not connect to robot");
         RCLCPP_FATAL(getLogger(), "%s", e.what());

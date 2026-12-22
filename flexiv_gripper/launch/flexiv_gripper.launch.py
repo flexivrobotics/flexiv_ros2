@@ -79,6 +79,14 @@ def generate_launch_description():
 
     declared_arguments.append(
         DeclareLaunchArgument(
+            "credentials_dir",
+            default_value="",
+            description="Folder of the client credentials exported from the robot, for a robot with secure connection enabled. Leave empty for an unsecured connection.",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
             gripper_joint_names_param_name,
             description="Control joint names of the mounted gripper.",
             default_value="[finger_width_joint]",
@@ -112,6 +120,7 @@ def generate_launch_description():
                 "tool_name": tool_name,
                 "gripper_joint_names": gripper_joint_names,
                 "use_lite_rdk": use_lite_rdk,
+                "credentials_dir": LaunchConfiguration("credentials_dir"),
             },
             gripper_config_file,
         ],

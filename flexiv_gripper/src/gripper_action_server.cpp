@@ -48,6 +48,7 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
     this->declare_parameter("action_timeout", kDefaultActionTimeout);
     this->declare_parameter("gripper_joint_names", std::vector<std::string>());
     this->declare_parameter("use_lite_rdk", false);
+    this->declare_parameter("credentials_dir", std::string());
 
     const std::string robot_sn = this->get_parameter("robot_sn").as_string();
     if (robot_sn.empty()) {
@@ -105,10 +106,13 @@ GripperActionServer::GripperActionServer(const rclcpp::NodeOptions& options)
         "~/ready", rclcpp::QoS(1).reliable().transient_local());
 
     try {
-        RCLCPP_INFO(this->get_logger(), "Connecting to robot %s with a %s RDK instance ...",
-            robot_sn.c_str(), use_lite_rdk ? "lite" : "normal");
+        // Client credentials exported from the robot, for a robot with secure connection enabled
+        const std::string credentials_dir = this->get_parameter("credentials_dir").as_string();
+        RCLCPP_INFO(this->get_logger(), "Connecting to robot %s with a %s RDK instance%s ...",
+            robot_sn.c_str(), use_lite_rdk ? "lite" : "normal",
+            credentials_dir.empty() ? "" : " over a secure connection");
         robot_ = std::make_unique<flexiv::rdk::Robot>(
-            robot_sn, std::vector<std::string> {}, true, use_lite_rdk);
+            robot_sn, std::vector<std::string> {}, true, use_lite_rdk, credentials_dir);
 
         RCLCPP_INFO(this->get_logger(), "Successfully connected to robot");
 
