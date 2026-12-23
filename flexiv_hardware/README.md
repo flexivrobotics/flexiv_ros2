@@ -262,8 +262,14 @@ Each arm exports these interfaces under `<prefix>tcp`, with the same prefix as i
 | `cartesian_wrench_{fx,fy,fz,mx,my,mz}`   | command | Target wrench in the force control frame, tracked on force-controlled axes only |
 | `cartesian_velocity_{vx,vy,vz,wx,wy,wz}` | command | Target TCP velocity in world frame, 0 is the most robust |
 
-The target wrench is the wrench sensed at the TCP, not the one it exerts: `f_z = +5 N` in world
-frame moves the TCP down until the sensed force is +5 N.
+The target wrench is the wrench sensed at the TCP, not the one it exerts: `f_z = +5 N` moves the
+TCP along -Z of the force control frame until the sensed force is +5 N. With a `WORLD` force control
+frame that is down. The force control frame is the TCP frame (`TCP_ONLINE`) unless set otherwise, so
+set `WORLD` explicitly to push down along world Z.
+
+Only the target pose and velocity are in the world frame. The target wrench, the Cartesian
+impedance, the maximum contact wrench and the force-controlled axes with their velocity limit all
+act along the axes of the force control frame.
 
 The settings are services, one per RDK call, namespaced like the recovery interface. For
 `Enlight-L-123456`, the first service is
@@ -276,7 +282,7 @@ The settings are services, one per RDK call, namespaced like the recovery interf
 | `SetNullSpacePosture()`    | `~/set_null_space_posture`      | `[RobotInfo::q_min, RobotInfo::q_max]`, one per arm joint in URDF order |
 | `SetNullSpaceObjectives()` | `~/set_null_space_objectives`   | `[0, 1]`, `[0, 1]`, `[0.1, 1]` |
 | `SetForceControlAxis()`    | `~/set_force_control_axis`      | `max_linear_vel` in `[0.005, 2.0]` m/s |
-| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD`, `TCP_ONLINE` (rotates with the TCP) or `TCP_START` (TCP at the call, then fixed) |
+| `SetForceControlFrame()`   | `~/set_force_control_frame`     | `WORLD`, `TCP_ONLINE` (rotates with the TCP, the default) or `TCP_START` (TCP at the call, then fixed); only the orientation of `t_in_root` is used |
 | `SetPassiveForceControl()` | `~/set_passive_force_control`   | – |
 | Motion limits              | `~/set_cartesian_motion_limits` | `> 0`, defaults 0.5 m/s, 1.0 rad/s, 2.0 m/s², 5.0 rad/s²; non-real-time mode only |
 
@@ -289,7 +295,7 @@ ros2 service call /Enlight_L_123456/flexiv_cartesian_motion_force_config_node/se
 Notes:
 - The force/torque sensors are zeroed every time the controller starts, so nothing may be in contact with the robot then.
 - A joint controller of an arm and the Cartesian controller cannot run at the same time; the torso controller can.
-- The settings are only accepted while the controller runs, and every start begins from the robot's defaults.
+- The settings are only accepted while the controller runs, and every start begins from the robot's defaults, including the force control frame, which is reset to the TCP frame.
 - The force control frame and passive force control are only accepted while no axis is force-controlled, i.e. before `set_force_control_axis`.
 - The maximum contact wrench only limits motion-controlled axes.
 - Moment control, i.e. force control of any of the rotational axes Rx, Ry and Rz, faults the robot unless force control is enabled for at most one of the linear axes X, Y and Z, no maximum contact moment is set, and the robot has a 6-axis F/T sensor at the flange (not needed on Enlight robots). `set_force_control_axis` refuses a request that breaks either of the first two, and warns about the sensor on other robots, since the driver cannot detect it.

@@ -60,6 +60,12 @@ RecoveryPolicy ClassifyRecoveryPolicy(const RobotCondition& condition);
 std::string DescribeRobotCondition(const RobotCondition& condition);
 
 /**
+ * @brief [Non-blocking] Same as DescribeRobotCondition(), for a node that cannot start: a pressed
+ * E-stop is a failed startup, resolved by releasing it and relaunching, not by recovery.
+ */
+std::string DescribeStartupCondition(const RobotCondition& condition);
+
+/**
  * @brief [Non-blocking] Name of an operational status, using the RDK's own strings.
  */
 std::string OperationalStatusName(flexiv::rdk::OperationalStatus status);
