@@ -1235,13 +1235,13 @@ hardware_interface::CallbackReturn FlexivHardwareInterface::on_activate(
         // Manual mode names the operator action instead of surfacing as an RDK exception.
         const auto condition = robot_system_control_->condition();
         const auto policy = ClassifyRecoveryPolicy(condition);
-        if (policy != RecoveryPolicy::NONE) {
-            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
-        }
         if (policy == RecoveryPolicy::SAFETY_LOCKOUT || policy == RecoveryPolicy::WAIT_OPERATOR) {
             RCLCPP_FATAL(
-                getLogger(), "Cannot start: %s", DescribeRobotCondition(condition).c_str());
+                getLogger(), "Cannot start: %s", DescribeStartupCondition(condition).c_str());
             return hardware_interface::CallbackReturn::ERROR;
+        }
+        if (policy != RecoveryPolicy::NONE) {
+            RCLCPP_WARN(getLogger(), "%s", DescribeRobotCondition(condition).c_str());
         }
 
         // Clear fault on robot server if any
@@ -2063,9 +2063,15 @@ hardware_interface::return_type FlexivHardwareInterface::prepare_command_mode_sw
         }
     }
 
-    // Zeroed right before the Cartesian mode is entered, off the real-time loop
-    if (cartesian_starting && !ZeroForceTorqueSensors()) {
-        return hardware_interface::return_type::ERROR;
+    // Zeroed right before the Cartesian mode is entered, off the real-time loop. Zeroing takes the
+    // robot out of the running controller's mode, so write() holds off from here on, until
+    // perform_command_mode_switch() is done.
+    if (cartesian_starting) {
+        mode_switch_in_progress_.store(true, std::memory_order_release);
+        if (!ZeroForceTorqueSensors()) {
+            mode_switch_in_progress_.store(false, std::memory_order_release);
+            return hardware_interface::return_type::ERROR;
+        }
     }
 
     return hardware_interface::return_type::OK;
