@@ -1,6 +1,7 @@
-# Set the reference frame of force control in the Cartesian motion-force control mode. Motion
-# control always uses the world frame. For a dual-arm robot, each array holds the left arm's (ARM_1) values
-# first.
+# Set the reference frame of force control in the Cartesian motion-force control mode. The target
+# pose and velocity are always in the world frame, while the target wrench, the Cartesian
+# impedance, the maximum contact wrench and the force-controlled axes act along the axes of the
+# force control frame. For a dual-arm robot, each array holds the left arm's (ARM_1) values first.
 #
 # An invalid request is rejected as a whole and nothing changes.
 
@@ -17,7 +18,8 @@ uint8 TCP_START=2
 uint8[] root_coord
 
 # Transformation from the root coordinate to the force control frame [x, y, z, qw, qx, qy, qz], 7
-# per arm. Empty means identity. [m]:[]
+# per arm. Only the orientation is used: the position is ignored and force control always acts at
+# the TCP. Empty means identity. [m]:[]
 float64[] t_in_root
 ---
 bool success

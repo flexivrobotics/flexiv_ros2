@@ -117,6 +117,15 @@ std::string DescribeRobotCondition(const RobotCondition& condition)
     }
 }
 
+std::string DescribeStartupCondition(const RobotCondition& condition)
+{
+    if (condition.connected
+        && condition.operational_status == OperationalStatus::ESTOP_NOT_RELEASED) {
+        return "Emergency stop is pressed. Release the E-stop, then relaunch.";
+    }
+    return DescribeRobotCondition(condition);
+}
+
 std::string OperationalStatusName(flexiv::rdk::OperationalStatus status)
 {
     const auto& names = flexiv::rdk::OperationalStatusNames();
